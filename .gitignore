@@ -1,0 +1,16 @@
+.dart_tool/
+build/
+.pub-cache/
+.flutter-plugins
+.flutter-plugins-dependencies
+local.properties
+*.iml
+.idea/
+.gradle/
+.DS_Store
+Thumbs.db
+*.log
+.env
+key.properties
+*.jks
+*.keystore

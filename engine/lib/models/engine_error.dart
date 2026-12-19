@@ -1,8 +1,10 @@
 enum EngineErrorCode {
   invalidUri,
+  inputTooLarge,
   unsupportedProtocol,
   unsupportedTransport,
   unsupportedSecurity,
+  unsupportedFeature,
   missingRequiredField,
   invalidHost,
   invalidPort,

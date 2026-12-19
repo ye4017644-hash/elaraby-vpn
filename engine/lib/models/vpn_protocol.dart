@@ -37,6 +37,7 @@ enum TransportType {
     for (final transport in TransportType.values) {
       if (transport.wireName == normalized) return transport;
     }
+    if (normalized == 'h2') return TransportType.http;
     return null;
   }
 }

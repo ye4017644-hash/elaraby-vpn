@@ -1,0 +1,10 @@
+name: elaraby_engine
+description: Core standalone engine for ELARABY VPN (models, parser, sing-box config generator, storage, runtime abstraction).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ">=3.2.0 <4.0.0"
+
+dev_dependencies:
+  test: ^1.25.0

@@ -86,6 +86,12 @@ String normalizeHostForComparison(String host) {
   return normalized;
 }
 
+String? _normalizeOptionalHostForComparison(String? host) {
+  if (host == null) return null;
+  final normalized = normalizeHostForComparison(host);
+  return normalized.isEmpty ? null : normalized;
+}
+
 /// Compares ALL connection-affecting fields of two profiles without exception.
 /// Ignores only: id, name, source, subscriptionId, createdAt, updatedAt.
 bool areConnectionEquivalent(Profile a, Profile b) {
@@ -101,10 +107,12 @@ bool areConnectionEquivalent(Profile a, Profile b) {
       a.vmessSecurity == b.vmessSecurity &&
       a.transport == b.transport &&
       a.transportPath == b.transportPath &&
-      a.transportHost == b.transportHost &&
+      _normalizeOptionalHostForComparison(a.transportHost) ==
+          _normalizeOptionalHostForComparison(b.transportHost) &&
       a.grpcServiceName == b.grpcServiceName &&
       a.security == b.security &&
-      a.sni == b.sni &&
+      _normalizeOptionalHostForComparison(a.sni) ==
+          _normalizeOptionalHostForComparison(b.sni) &&
       _stringListEquals(a.alpn, b.alpn) &&
       a.fingerprint == b.fingerprint &&
       a.publicKey == b.publicKey &&
@@ -187,7 +195,10 @@ bool parseBoolFlag(String? raw, {bool defaultValue = false}) {
   return defaultValue;
 }
 
-TransportType parseTransportOrThrow(String? raw, {TransportType fallback = TransportType.tcp}) {
+TransportType parseTransportOrThrow(
+  String? raw, {
+  TransportType fallback = TransportType.tcp,
+}) {
   final cleaned = nullIfEmpty(raw);
   if (cleaned == null) return fallback;
   final parsed = TransportType.tryParse(cleaned);
@@ -200,7 +211,10 @@ TransportType parseTransportOrThrow(String? raw, {TransportType fallback = Trans
   return parsed;
 }
 
-SecurityType parseSecurityOrThrow(String? raw, {SecurityType fallback = SecurityType.none}) {
+SecurityType parseSecurityOrThrow(
+  String? raw, {
+    SecurityType fallback = SecurityType.none,
+}) {
   final cleaned = nullIfEmpty(raw);
   if (cleaned == null) return fallback;
   final parsed = SecurityType.tryParse(cleaned);

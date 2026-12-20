@@ -24,6 +24,19 @@ class StorageKeyManager {
   Uint8List? _cachedKey;
   Future<Uint8List>? _inFlight;
 
+  /// Retrieves and unwraps an existing DEK only.
+  /// Throws `invalidStorageKey` without creating any key file if the wrapped key is missing.
+  Future<Uint8List> getExistingKey() async {
+    final cached = _cachedKey;
+    if (cached != null) {
+      return Uint8List.fromList(cached);
+    }
+
+    final key = await _loadExistingKey();
+    _cachedKey = Uint8List.fromList(key);
+    return Uint8List.fromList(key);
+  }
+
   /// Retrieves and unwraps the existing DEK, or creates and wraps a new one on first run.
   /// Deduplicates concurrent calls, caches the key in memory after first success,
   /// and never deletes or overwrites an existing wrapped key file on error.
@@ -52,30 +65,21 @@ class StorageKeyManager {
     }
   }
 
+  Future<Uint8List> _loadExistingKey() async {
+    final existingWrapped = await _wrappedKeyStore.readBytes();
+    if (existingWrapped == null) {
+      throw const EngineException(
+        EngineErrorCode.invalidStorageKey,
+        field: 'key',
+      );
+    }
+    return _unwrapExisting(existingWrapped);
+  }
+
   Future<Uint8List> _loadOrCreateKey() async {
     final existingWrapped = await _wrappedKeyStore.readBytes();
     if (existingWrapped != null) {
-      if (existingWrapped.isEmpty) {
-        throw const EngineException(
-          EngineErrorCode.storageCorrupted,
-          field: 'key',
-        );
-      }
-
-      final Uint8List rawKey;
-      try {
-        rawKey = await _keyWrapper.unwrapKey(existingWrapped);
-      } on EngineException {
-        rethrow;
-      } catch (_) {
-        throw const EngineException(
-          EngineErrorCode.invalidStorageKey,
-          field: 'key',
-        );
-      }
-
-      validateStorageKeyLength(rawKey);
-      return Uint8List.fromList(rawKey);
+      return _unwrapExisting(existingWrapped);
     }
 
     final rawKey = Uint8List.fromList(
@@ -107,5 +111,29 @@ class StorageKeyManager {
 
     await _wrappedKeyStore.writeBytes(wrappedKey);
     return rawKey;
+  }
+
+  Future<Uint8List> _unwrapExisting(Uint8List existingWrapped) async {
+    if (existingWrapped.isEmpty) {
+      throw const EngineException(
+        EngineErrorCode.storageCorrupted,
+        field: 'key',
+      );
+    }
+
+    final Uint8List rawKey;
+    try {
+      rawKey = await _keyWrapper.unwrapKey(existingWrapped);
+    } on EngineException {
+      rethrow;
+    } catch (_) {
+      throw const EngineException(
+        EngineErrorCode.invalidStorageKey,
+        field: 'key',
+      );
+    }
+
+    validateStorageKeyLength(rawKey);
+    return Uint8List.fromList(rawKey);
   }
 }

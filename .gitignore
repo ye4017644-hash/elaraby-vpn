@@ -1,16 +1,54 @@
-.dart_tool/
-build/
-.pub-cache/
-.flutter-plugins
-.flutter-plugins-dependencies
-local.properties
-*.iml
-.idea/
-.gradle/
+# OS & Editors
 .DS_Store
 Thumbs.db
+.vscode/
+.idea/
+*.iml
+*.ipr
+*.iws
+*.swp
+*~
+
+# Secrets, Signing, Keystores & Local Logs (Privacy & Security)
+*.env
 *.log
-.env
-key.properties
+*.key
+*.pem
 *.jks
 *.keystore
+*.p12
+*.pfx
+key.properties
+local.properties
+google-services.json
+
+# Engine (Dart) build & cache artifacts
+engine/.dart_tool/
+engine/build/
+
+# App (Flutter) build & cache artifacts
+app/.dart_tool/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/.packages
+app/build/
+app/.metadata
+
+# Android build artifacts (gradlew & gradlew.bat remain tracked)
+app/android/.gradle/
+app/android/build/
+app/android/app/build/
+app/android/captures/
+app/android/local.properties
+app/android/key.properties
+app/android/**/GeneratedPluginRegistrant.java
+app/android/**/GeneratedPluginRegistrant.kt
+*.apk
+*.aab
+*.ap_
+
+# Native libraries & binaries (including libbox.aar)
+*.aar
+*.so
+*.dll
+*.exe

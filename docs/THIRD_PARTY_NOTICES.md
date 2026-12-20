@@ -6,9 +6,15 @@
 
 ## 1. النواة الأساسية (Core Engine)
 
-### sing-box
+### sing-box (`libbox`)
 - **الوصف:** منصة البروكسي والنواة المسؤولة عن إنشاء وإدارة نفق الاتصال الفعلي (`libbox` / `sing-box`).
 - **المصدر الرسمي:** https://github.com/SagerNet/sing-box
+- **الإصدار المثبّت:** `v1.14.10`
+- **رقم الـ Commit المثبّت:** `b6687472371b340a3eb800beeba34d899c5df659`
+- **طريقة البناء:** مبنية مباشرةً من المصدر الرسمي عبر GitHub Actions (`.github/workflows/build-libbox.yml`) دون أي ملفات جاهزة من طرف ثالث.
+- **المعمارية ومستوى API:** `arm64-v8a` فقط (Android API 24+).
+- **بصمة التحقق (`SHA-256` لملف `libbox.aar`):**
+  `f0ffa9b746c234169dff4aeebc52d13418aef57add5b93ec1f5ad0f0bc633bdc`
 - **الترخيص:** GNU General Public License v3.0 or later (`GPL-3.0-or-later`)
 - **حقوق النشر:** Copyright (C) SagerNet Contributors
 
@@ -30,7 +36,7 @@
 
 | المكون / المكتبة | الاستخدام | الترخيص | الحالة |
 | :--- | :--- | :--- | :--- |
-| `sing-box` (`libbox`) | نواة اتصال VPN | `GPL-3.0-or-later` | معتمد للدمج (الخطوة 4) |
+| `sing-box` (`libbox` `v1.14.10` / `arm64-v8a`) | نواة اتصال VPN | `GPL-3.0-or-later` | مربوط محلياً (الخطوة 4c) |
 | `cryptography` | تشفير التخزين المحلي (`AES-256-GCM`) | `Apache-2.0` | مُدمج (الخطوة 3a) |
 | مكتبة مسح QR | استيراد البروفايلات عبر الكاميرا | يُضاف عند الاعتماد | قيد التحديد (الخطوة 6) |
 

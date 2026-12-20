@@ -1,0 +1,21 @@
+name: elaraby_app
+description: ELARABY VPN Flutter client (Android-first bootstrap).
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  flutter:
+    sdk: flutter
+  elaraby_engine:
+    path: ../engine
+  material_ui: ^1.14.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

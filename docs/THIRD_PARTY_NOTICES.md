@@ -13,6 +13,9 @@
 - **رقم الـ Commit المثبّت:** `b6687472371b340a3eb800beeba34d899c5df659`
 - **طريقة البناء:** مبنية مباشرةً من المصدر الرسمي عبر GitHub Actions (`.github/workflows/build-libbox.yml`) دون أي ملفات جاهزة من طرف ثالث.
 - **المعمارية ومستوى API:** `arm64-v8a` فقط (Android API 24+).
+- **أمر البناء المعتمد محلياً (لحصر مكتبات Flutter و`libbox` على `arm64-v8a` فقط):**
+  `flutter build apk --debug --target-platform android-arm64`
+  *(أمر `flutter build apk --debug` بدون `--target-platform` يضمّن مكتبات Flutter لكل المعماريات، لذا يُستخدم الخيار `--target-platform android-arm64` عند بناء والتحقق من نسخة `arm64-v8a` فقط.)*
 - **بصمة التحقق (`SHA-256` لملف `libbox.aar`):**
   `f0ffa9b746c234169dff4aeebc52d13418aef57add5b93ec1f5ad0f0bc633bdc`
 - **الترخيص:** GNU General Public License v3.0 or later (`GPL-3.0-or-later`)

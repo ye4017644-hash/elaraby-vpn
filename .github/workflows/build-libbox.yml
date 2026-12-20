@@ -1,0 +1,175 @@
+name: Build libbox (Android arm64-v8a)
+
+on:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+env:
+    SING_BOX_TAG: v1.14.10
+    SING_BOX_COMMIT: b6687472371b340a3eb800beeba34d899c5df659
+    GO_VERSION: "1.26.12"
+    JAVA_VERSION: "17"
+    NDK_VERSION: r28
+    GOMOBILE_EXPECTED_VERSION: v0.1.13
+
+jobs:
+    build_android_libbox:
+        name: Build libbox.aar (v1.14.10 / arm64-v8a)
+        runs-on: ubuntu-latest
+        timeout-minutes: 45
+
+        steps:
+            - name: Checkout official SagerNet/sing-box (v1.14.10)
+              uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
+              with:
+                  repository: SagerNet/sing-box
+                  ref: refs/tags/v1.14.10
+                  path: sing-box
+                  fetch-depth: 1
+                  persist-credentials: false
+
+            - name: Verify sing-box commit against pinned SHA and remote tag
+              working-directory: sing-box
+              shell: bash
+              run: |
+                  set -euo pipefail
+
+                  if [[ ! "${SING_BOX_COMMIT}" =~ ^[0-9a-f]{40}$ ]]; then
+                    echo "::error::SING_BOX_COMMIT must be a valid 40-character lowercase SHA-1 hash."
+                    exit 1
+                  fi
+
+                  ACTUAL_COMMIT="$(git rev-parse HEAD)"
+                  echo "Checked-out HEAD commit : ${ACTUAL_COMMIT}"
+                  echo "Expected pinned commit  : ${SING_BOX_COMMIT}"
+
+                  if [ "${ACTUAL_COMMIT}" != "${SING_BOX_COMMIT}" ]; then
+                    echo "::error::HEAD commit does not match pinned SING_BOX_COMMIT."
+                    exit 1
+                  fi
+
+                  REMOTE_DEREF="$(git ls-remote https://github.com/SagerNet/sing-box "refs/tags/${SING_BOX_TAG}^{}" | awk '{print $1}')"
+                  if [ -z "${REMOTE_DEREF}" ]; then
+                    REMOTE_DEREF="$(git ls-remote https://github.com/SagerNet/sing-box "refs/tags/${SING_BOX_TAG}" | awk '{print $1}')"
+                  fi
+
+                  echo "Remote tag deref commit : ${REMOTE_DEREF}"
+
+                  if [ -z "${REMOTE_DEREF}" ] || [ "${ACTUAL_COMMIT}" != "${REMOTE_DEREF}" ]; then
+                    echo "::error::HEAD commit does not match dereferenced remote tag ${SING_BOX_TAG}."
+                    exit 1
+                  fi
+
+                  echo "sing-box commit verification passed."
+
+            - name: Setup Go 1.26.12
+              uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+              with:
+                  go-version: ${{ env.GO_VERSION }}
+                  cache: false
+
+            - name: Setup Temurin JDK 17
+              uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+              with:
+                  distribution: temurin
+                  java-version: ${{ env.JAVA_VERSION }}
+
+            - name: Setup Android NDK r28
+              id: setup-ndk
+              uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1.6.0
+              with:
+                  ndk-version: ${{ env.NDK_VERSION }}
+                  add-to-path: false
+
+            - name: Install official gomobile/gobind via make lib_install
+              working-directory: sing-box
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  make lib_install
+                  echo "$(go env GOPATH)/bin" >> "${GITHUB_PATH}"
+
+            - name: Build libbox.aar for Android arm64-v8a
+              working-directory: sing-box
+              env:
+                  ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  go run ./cmd/internal/build_libbox -target android -platform android/arm64
+
+            - name: Verify output, generate SHA-256, and write build-info.txt
+              env:
+                  ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+              shell: bash
+              run: |
+                  set -euo pipefail
+
+                  if [ ! -s "sing-box/libbox.aar" ]; then
+                    echo "::error::Expected output sing-box/libbox.aar was not produced or is empty."
+                    exit 1
+                  fi
+
+                  JNI_ENTRIES="$(unzip -Z1 sing-box/libbox.aar | grep -E '^jni/' || true)"
+                  JNI_FILES="$(echo "${JNI_ENTRIES}" | grep -v '/$' || true)"
+                  echo "=== jni files in libbox.aar ==="
+                  echo "${JNI_FILES}"
+
+                  if ! echo "${JNI_FILES}" | grep -Fxq "jni/arm64-v8a/libgojni.so"; then
+                    echo "::error::Missing required native library jni/arm64-v8a/libgojni.so in libbox.aar."
+                    exit 1
+                  fi
+
+                  OTHER_ABIS="$(echo "${JNI_ENTRIES}" | grep -E '^jni/[^/]+/' | grep -Ev '^jni/arm64-v8a/' || true)"
+                  if [ -n "${OTHER_ABIS}" ]; then
+                    echo "::error::Unexpected non-arm64-v8a ABI entries found in libbox.aar:"
+                    echo "${OTHER_ABIS}"
+                    exit 1
+                  fi
+
+                  mkdir -p dist
+                  cp sing-box/libbox.aar dist/libbox.aar
+
+                  (
+                    cd dist
+                    sha256sum libbox.aar > libbox.aar.sha256
+                  )
+
+                  ACTUAL_COMMIT="$(git -C sing-box rev-parse HEAD)"
+                  GO_VER="$(go version)"
+                  JAVA_VER="$(java -version 2>&1 | head -n 1)"
+                  GOMOBILE_VER="$(gomobile version 2>&1 | head -n 1 || true)"
+                  NDK_REV="$(grep -E '^Pkg\.Revision' "${ANDROID_NDK_HOME}/source.properties" 2>/dev/null || echo "${NDK_VERSION}")"
+                  BUILD_DATE_UTC="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+
+                  cat <<EOF > dist/build-info.txt
+                  sing-box tag: ${SING_BOX_TAG}
+                  sing-box commit: ${ACTUAL_COMMIT}
+                  target: android
+                  platform: android/arm64 (arm64-v8a)
+                  go: ${GO_VER}
+                  java: ${JAVA_VER}
+                  android-ndk: ${NDK_VERSION} (${NDK_REV})
+                  gomobile: ${GOMOBILE_VER:-${GOMOBILE_EXPECTED_VERSION}} (installed via make lib_install)
+                  build-date-utc: ${BUILD_DATE_UTC}
+                  EOF
+
+                  echo "=== libbox.aar.sha256 ==="
+                  cat dist/libbox.aar.sha256
+                  echo "=== build-info.txt ==="
+                  cat dist/build-info.txt
+                  echo "=== dist contents ==="
+                  ls -lh dist
+
+            - name: Upload libbox artifact (without libbox-legacy.aar)
+              uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+              with:
+                  name: libbox-v1.14.10-arm64-v8a
+                  path: |
+                      dist/libbox.aar
+                      dist/libbox.aar.sha256
+                      dist/build-info.txt
+                  if-no-files-found: error
+                  retention-days: 30

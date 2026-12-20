@@ -118,8 +118,8 @@ jobs:
           echo "=== jni files in libbox.aar ==="
           echo "${JNI_FILES}"
 
-          if ! echo "${JNI_FILES}" | grep -Fxq "jni/arm64-v8a/libgojni.so"; then
-            echo "::error::Missing required native library jni/arm64-v8a/libgojni.so in libbox.aar."
+          if ! echo "${JNI_FILES}" | grep -Fxq "jni/arm64-v8a/libbox.so"; then
+            echo "::error::Missing required native library jni/arm64-v8a/libbox.so in libbox.aar."
             exit 1
           fi
 

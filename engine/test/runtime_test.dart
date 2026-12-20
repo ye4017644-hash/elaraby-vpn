@@ -139,7 +139,7 @@ void main() {
     );
   }
 
-  group('AndroidSingboxConfigBuilder', () {
+  group('AndroidSingboxConfigBuilder (sing-box 1.14.10)', () {
     const builder = AndroidSingboxConfigBuilder();
     const validator = SingboxConfigValidator();
 
@@ -161,25 +161,32 @@ void main() {
       expect(inbounds.first['mtu'], 9000);
     });
 
-    test('routes all traffic and DNS exclusively through proxy with no direct outbound or external DNS', () {
+    test('routes all traffic and DNS exclusively through proxy using sing-box 1.14.10 DNS format', () {
       final config = builder.build(dummyProfile());
 
-      // Outbounds must contain ONLY the proxy outbound (no direct outbound).
       final outbounds = config['outbounds'] as List<Map<String, dynamic>>;
       expect(outbounds.length, 1);
       expect(outbounds.first['tag'], 'proxy');
       expect(outbounds.any((o) => o['type'] == 'direct'), isFalse);
 
-      // DNS must have only remote-dns detoured through proxy.
       final dns = config['dns'] as Map<String, dynamic>;
       expect(dns['final'], 'remote-dns');
+      expect(dns.containsKey('independent_cache'), isFalse);
       final dnsServers = dns['servers'] as List<Map<String, dynamic>>;
       expect(dnsServers.length, 1);
-      expect(dnsServers.first['tag'], 'remote-dns');
-      expect(dnsServers.first['detour'], 'proxy');
-      expect(dnsServers.first['address'], 'https://1.1.1.1/dns-query');
+      expect(dnsServers.first.containsKey('address'), isFalse);
+      expect(
+        dnsServers.first,
+        equals(<String, dynamic>{
+          'type': 'https',
+          'tag': 'remote-dns',
+          'server': '1.1.1.1',
+          'server_port': 443,
+          'path': '/dns-query',
+          'detour': 'proxy',
+        }),
+      );
 
-      // Route must sniff, hijack DNS, and send all remaining traffic to proxy.
       final route = config['route'] as Map<String, dynamic>;
       expect(route['final'], 'proxy');
       expect(route['auto_detect_interface'], isTrue);
@@ -190,6 +197,84 @@ void main() {
           <String, dynamic>{'action': 'sniff'},
           <String, dynamic>{'protocol': 'dns', 'action': 'hijack-dns'},
         ]),
+      );
+    });
+
+    test('supports DoT (tls://), custom ports/paths, and bracketed IPv6 DNS hosts', () {
+      const tlsBuilder = AndroidSingboxConfigBuilder(
+        options: AndroidTunOptions(remoteDnsAddress: 'tls://1.1.1.1'),
+      );
+      final tlsServers =
+          (tlsBuilder.build(dummyProfile())['dns'] as Map<String, dynamic>)['servers']
+              as List<Map<String, dynamic>>;
+      expect(
+        tlsServers.first,
+        equals(<String, dynamic>{
+          'type': 'tls',
+          'tag': 'remote-dns',
+          'server': '1.1.1.1',
+          'server_port': 853,
+          'detour': 'proxy',
+        }),
+      );
+
+      const customHttpsBuilder = AndroidSingboxConfigBuilder(
+        options: AndroidTunOptions(
+          remoteDnsAddress: 'https://198.51.100.53:8443/custom-dns',
+        ),
+      );
+      final customHttpsServers =
+          (customHttpsBuilder.build(dummyProfile())['dns']
+              as Map<String, dynamic>)['servers'] as List<Map<String, dynamic>>;
+      expect(
+        customHttpsServers.first,
+        equals(<String, dynamic>{
+          'type': 'https',
+          'tag': 'remote-dns',
+          'server': '198.51.100.53',
+          'server_port': 8443,
+          'path': '/custom-dns',
+          'detour': 'proxy',
+        }),
+      );
+
+      const ipv6HttpsBuilder = AndroidSingboxConfigBuilder(
+        options: AndroidTunOptions(
+          remoteDnsAddress: 'https://[2606:4700:4700::1111]/dns-query',
+        ),
+      );
+      final ipv6HttpsServers =
+          (ipv6HttpsBuilder.build(dummyProfile())['dns']
+              as Map<String, dynamic>)['servers'] as List<Map<String, dynamic>>;
+      expect(
+        ipv6HttpsServers.first,
+        equals(<String, dynamic>{
+          'type': 'https',
+          'tag': 'remote-dns',
+          'server': '2606:4700:4700::1111',
+          'server_port': 443,
+          'path': '/dns-query',
+          'detour': 'proxy',
+        }),
+      );
+
+      const ipv6TlsBuilder = AndroidSingboxConfigBuilder(
+        options: AndroidTunOptions(
+          remoteDnsAddress: 'tls://[2606:4700:4700::1111]:8853',
+        ),
+      );
+      final ipv6TlsServers =
+          (ipv6TlsBuilder.build(dummyProfile())['dns']
+              as Map<String, dynamic>)['servers'] as List<Map<String, dynamic>>;
+      expect(
+        ipv6TlsServers.first,
+        equals(<String, dynamic>{
+          'type': 'tls',
+          'tag': 'remote-dns',
+          'server': '2606:4700:4700::1111',
+          'server_port': 8853,
+          'detour': 'proxy',
+        }),
       );
     });
 
@@ -233,13 +318,32 @@ void main() {
       );
     });
 
-    test('rejects remoteDnsAddress not starting with https:// or tls:// and allows both', () {
-      for (final invalidDns in <String>[
+    test('rejects invalid remoteDnsAddress including userinfo, query, fragment, bad ports, tls path, and unbracketed IPv6', () {
+      const invalidAddresses = <String>[
         '',
         '1.1.1.1',
         'udp://1.1.1.1',
         'http://1.1.1.1/dns-query',
-      ]) {
+        'https://',
+        'https:///dns-query',
+        'https://user:pass@1.1.1.1/dns-query',
+        'https://@1.1.1.1/dns-query',
+        'https://1.1.1.1/dns-query?dns=test',
+        'https://1.1.1.1/dns-query?',
+        'https://1.1.1.1/dns-query#frag',
+        'https://1.1.1.1/dns-query#',
+        'tls://1.1.1.1/dns-query',
+        'tls://1.1.1.1/',
+        'https://1.1.1.1:0/dns-query',
+        'https://1.1.1.1:65536/dns-query',
+        'https://1.1.1.1:99999/dns-query',
+        'https://1.1.1.1:abc/dns-query',
+        'https://1.1.1.1:/dns-query',
+        'tls://2606:4700:4700::1111',
+        'https://[not-an-ipv6]/dns-query',
+      ];
+
+      for (final invalidDns in invalidAddresses) {
         final badBuilder = AndroidSingboxConfigBuilder(
           options: AndroidTunOptions(remoteDnsAddress: invalidDns),
         );
@@ -248,27 +352,9 @@ void main() {
           throwsA(
             const EngineException(EngineErrorCode.invalidConfig, field: 'dns'),
           ),
+          reason: 'Expected invalidDns "$invalidDns" to be rejected',
         );
       }
-
-      const tlsBuilder = AndroidSingboxConfigBuilder(
-        options: AndroidTunOptions(remoteDnsAddress: 'tls://1.1.1.1'),
-      );
-      final tlsConfig = tlsBuilder.build(dummyProfile());
-      final tlsDnsServers = (tlsConfig['dns'] as Map<String, dynamic>)['servers']
-          as List<Map<String, dynamic>>;
-      expect(tlsDnsServers.first['address'], 'tls://1.1.1.1');
-
-      const httpsBuilder = AndroidSingboxConfigBuilder(
-        options: AndroidTunOptions(
-          remoteDnsAddress: 'https://1.1.1.1/dns-query',
-        ),
-      );
-      final httpsConfig = httpsBuilder.build(dummyProfile());
-      final httpsDnsServers =
-          (httpsConfig['dns'] as Map<String, dynamic>)['servers']
-              as List<Map<String, dynamic>>;
-      expect(httpsDnsServers.first['address'], 'https://1.1.1.1/dns-query');
     });
   });
 
@@ -492,7 +578,6 @@ void main() {
 
       await controller.connect(dummyProfile(id: 'p-pending'));
 
-      // Controller must faithfully mirror runtime state and never fake `connected`.
       expect(controller.currentState.status, EngineConnectionStatus.connecting);
       expect(controller.currentState.activeProfileId, 'p-pending');
 

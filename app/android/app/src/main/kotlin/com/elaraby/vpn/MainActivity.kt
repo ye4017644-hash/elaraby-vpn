@@ -1,7 +1,9 @@
 package com.elaraby.vpn
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
@@ -32,6 +34,7 @@ class MainActivity : FlutterActivity() {
     private val keystoreWrapper = AndroidKeystoreKeyWrapper()
 
     private var pendingPermissionRequest: PendingPermissionRequest? = null
+    private var pendingNotificationPermissionResult: MethodChannel.Result? = null
     private var vpnStateListener: ((VpnStateSnapshot) -> Unit)? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -52,6 +55,7 @@ class MainActivity : FlutterActivity() {
                 METHOD_VPN_START -> handleVpnStart(call.arguments, result)
                 METHOD_VPN_STOP -> handleVpnStop(result)
                 METHOD_VPN_GET_STATE -> result.success(VpnStateStore.currentState().toChannelMap())
+                METHOD_REQUEST_NOTIFICATION_PERMISSION -> handleRequestNotificationPermission(result)
                 else -> result.notImplemented()
             }
         }
@@ -101,11 +105,61 @@ class MainActivity : FlutterActivity() {
         super.onActivityResult(requestCode, resultCode, data)
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        if (requestCode == REQUEST_CODE_NOTIFICATION_PERMISSION) {
+            val pendingResult = pendingNotificationPermissionResult
+            pendingNotificationPermissionResult = null
+            if (pendingResult != null) {
+                val granted = grantResults.isNotEmpty() &&
+                    grantResults[0] == PackageManager.PERMISSION_GRANTED
+                pendingResult.success(granted)
+            }
+            return
+        }
+
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
     override fun onDestroy() {
         unregisterVpnStateListener()
         pendingPermissionRequest = null
+        pendingNotificationPermissionResult = null
         keystoreExecutor.shutdown()
         super.onDestroy()
+    }
+
+    private fun handleRequestNotificationPermission(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            result.success(true)
+            return
+        }
+
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            result.success(true)
+            return
+        }
+
+        if (pendingNotificationPermissionResult != null) {
+            result.success(false)
+            return
+        }
+
+        pendingNotificationPermissionResult = result
+        try {
+            requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                REQUEST_CODE_NOTIFICATION_PERMISSION,
+            )
+        } catch (_: Exception) {
+            pendingNotificationPermissionResult = null
+            result.success(false)
+        }
     }
 
     private fun handleVpnStart(arguments: Any?, result: MethodChannel.Result) {
@@ -286,10 +340,12 @@ class MainActivity : FlutterActivity() {
         private const val METHOD_VPN_START = "start"
         private const val METHOD_VPN_STOP = "stop"
         private const val METHOD_VPN_GET_STATE = "getState"
+        private const val METHOD_REQUEST_NOTIFICATION_PERMISSION = "requestNotificationPermission"
         private const val ARG_PROFILE_ID = "profileId"
         private const val ARG_CONFIG_JSON = "configJson"
 
         private const val REQUEST_CODE_VPN_PERMISSION = 4101
+        private const val REQUEST_CODE_NOTIFICATION_PERMISSION = 4102
 
         private const val ERROR_INVALID_CONFIG = "INVALID_CONFIG"
         private const val ERROR_VPN_PERMISSION_DENIED = "VPN_PERMISSION_DENIED"

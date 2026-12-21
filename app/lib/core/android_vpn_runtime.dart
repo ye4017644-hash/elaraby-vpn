@@ -26,6 +26,8 @@ class AndroidVpnRuntime implements VpnRuntime {
   static const String methodStart = 'start';
   static const String methodStop = 'stop';
   static const String methodGetState = 'getState';
+  static const String methodRequestNotificationPermission =
+      'requestNotificationPermission';
 
   static const String argProfileId = 'profileId';
   static const String argConfigJson = 'configJson';
@@ -48,6 +50,29 @@ class AndroidVpnRuntime implements VpnRuntime {
 
   @override
   Stream<EngineConnectionState> get stateStream => _stateController.stream;
+
+  /// Requests Android 13+ POST_NOTIFICATIONS permission.
+  ///
+  /// Returns `true` when granted (or on Android 12 and below), `false` if denied.
+  /// Denial does not block starting the VPN tunnel.
+  Future<bool> requestNotificationPermission() async {
+    if (_disposed) {
+      return false;
+    }
+
+    try {
+      final granted = await _methodChannel.invokeMethod<bool>(
+        methodRequestNotificationPermission,
+      );
+      return granted ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// Fetches the latest real runtime state from native `VpnStateStore`.
   Future<EngineConnectionState> syncState() async {

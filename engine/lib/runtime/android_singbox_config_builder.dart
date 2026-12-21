@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import '../config_generator/config_generator.dart';
 import '../models/models.dart';
@@ -14,6 +15,7 @@ class AndroidTunOptions {
     this.ipv6Address = 'fdfe:dcba:9876::1/126',
     this.mtu = 9000,
     this.remoteDnsAddress = 'https://1.1.1.1/dns-query',
+    this.bootstrapDnsAddress = 'https://1.1.1.1/dns-query',
     this.proxyTag = 'proxy',
   });
 
@@ -22,9 +24,18 @@ class AndroidTunOptions {
   final String ipv6Address;
   final int mtu;
 
-  /// Encrypted DNS endpoint (`https://` or `tls://`) routed strictly through the proxy tunnel.
+  /// Encrypted DNS endpoint (`https://` or `tls://`) routed strictly through the proxy tunnel
+  /// for all user DNS traffic.
   /// Supports IPv4, domain, or bracketed IPv6 hosts (e.g. `https://[2606:4700:4700::1111]/dns-query`).
   final String remoteDnsAddress;
+
+  /// Encrypted bootstrap DNS endpoint (`https://` or `tls://`) with an explicit IP host,
+  /// used exclusively as `domain_resolver` on the proxy outbound when `profile.server`
+  /// is a domain name (Option A).
+  ///
+  /// Future fallback (Option B): Android `local` DNS transport via `PlatformInterface.localDNSTransport()`
+  /// if a restricted network blocks `1.1.1.1`.
+  final String bootstrapDnsAddress;
 
   final String proxyTag;
 }
@@ -43,6 +54,16 @@ class _ParsedRemoteDns {
   final String? path;
 }
 
+class _ValidatedTunOptions {
+  const _ValidatedTunOptions({
+    required this.remoteDns,
+    required this.bootstrapDns,
+  });
+
+  final _ParsedRemoteDns remoteDns;
+  final _ParsedRemoteDns bootstrapDns;
+}
+
 /// Builds a validated Android sing-box 1.14.10 configuration on top of [SingboxConfigGenerator].
 ///
 /// Security & zero-leak guarantees:
@@ -51,15 +72,13 @@ class _ParsedRemoteDns {
 ///   cannot bypass the tunnel.
 /// - No `direct` outbound and no plain/local external DNS servers are included.
 /// - Uses sing-box 1.14.10 typed DNS server syntax (`type` / `server` / `server_port`)
-///   with all DNS traffic hijacked and routed via `detour: proxyTag`.
+///   with all user DNS traffic hijacked and routed via `remote-dns` (`detour: proxyTag`).
+/// - Domain bootstrap policy (Option A): when `profile.server` is a domain name, an
+///   encrypted IP-addressed `bootstrap-dns` server (without `detour`, protected via
+///   `VpnService.protect(fd)`) is attached exclusively to the proxy outbound's
+///   `domain_resolver` field. It is never set as `dns.final` or `route.default_domain_resolver`.
+///   Option B (`type: "local"`) is documented as a future fallback for networks blocking `1.1.1.1`.
 /// - All remaining traffic is routed via `route.final: proxyTag` with `strict_route: true`.
-///
-/// MANDATORY OPEN DECISION BEFORE 4d (Real-device connection test):
-/// Before running the real-device connection test in 4d, we must make an explicit
-/// architectural decision on how sing-box 1.14.10 resolves domain-based profile
-/// servers (`domain_resolver` / `default_domain_resolver` or protected platform
-/// socket resolution) so domain-based profiles connect without DNS bootstrap loops
-/// and without leaking user DNS traffic outside the tunnel.
 class AndroidSingboxConfigBuilder implements RuntimeConfigBuilder {
   const AndroidSingboxConfigBuilder({
     this.options = const AndroidTunOptions(),
@@ -68,13 +87,17 @@ class AndroidSingboxConfigBuilder implements RuntimeConfigBuilder {
   })  : _generator = generator,
         _validator = validator;
 
+  static const String remoteDnsTag = 'remote-dns';
+  static const String bootstrapDnsTag = 'bootstrap-dns';
+
   final AndroidTunOptions options;
   final SingboxConfigGenerator _generator;
   final SingboxConfigValidator _validator;
 
   @override
   Map<String, dynamic> build(Profile profile) {
-    final parsedDns = _validateAndParseOptions();
+    final validated = _validateAndParseOptions();
+    final needsBootstrapResolver = !_isIpLiteral(profile.server);
 
     final proxyTag = options.proxyTag.trim();
     final interfaceName = options.interfaceName.trim();
@@ -94,18 +117,29 @@ class AndroidSingboxConfigBuilder implements RuntimeConfigBuilder {
       },
     ];
 
-    final dnsServer = <String, dynamic>{
-      'type': parsedDns.type,
-      'tag': 'remote-dns',
-      'server': parsedDns.server,
-      'server_port': parsedDns.serverPort,
-      if (parsedDns.path != null) 'path': parsedDns.path,
-      'detour': proxyTag,
-    };
+    final dnsServers = <Map<String, dynamic>>[
+      <String, dynamic>{
+        'type': validated.remoteDns.type,
+        'tag': remoteDnsTag,
+        'server': validated.remoteDns.server,
+        'server_port': validated.remoteDns.serverPort,
+        if (validated.remoteDns.path != null) 'path': validated.remoteDns.path,
+        'detour': proxyTag,
+      },
+      if (needsBootstrapResolver)
+        <String, dynamic>{
+          'type': validated.bootstrapDns.type,
+          'tag': bootstrapDnsTag,
+          'server': validated.bootstrapDns.server,
+          'server_port': validated.bootstrapDns.serverPort,
+          if (validated.bootstrapDns.path != null)
+            'path': validated.bootstrapDns.path,
+        },
+    ];
 
     final dns = <String, dynamic>{
-      'servers': <Map<String, dynamic>>[dnsServer],
-      'final': 'remote-dns',
+      'servers': dnsServers,
+      'final': remoteDnsTag,
     };
 
     final route = <String, dynamic>{
@@ -131,6 +165,15 @@ class AndroidSingboxConfigBuilder implements RuntimeConfigBuilder {
       ),
     );
 
+    if (needsBootstrapResolver) {
+      final outbounds = config['outbounds'] as List<Map<String, dynamic>>;
+      for (final outbound in outbounds) {
+        if (outbound['tag'] == proxyTag) {
+          outbound['domain_resolver'] = bootstrapDnsTag;
+        }
+      }
+    }
+
     _validator.validate(config);
     return config;
   }
@@ -145,7 +188,7 @@ class AndroidSingboxConfigBuilder implements RuntimeConfigBuilder {
     return jsonText;
   }
 
-  _ParsedRemoteDns _validateAndParseOptions() {
+  _ValidatedTunOptions _validateAndParseOptions() {
     if (options.interfaceName.trim().isEmpty) {
       throw const EngineException(
         EngineErrorCode.invalidConfig,
@@ -177,7 +220,33 @@ class AndroidSingboxConfigBuilder implements RuntimeConfigBuilder {
       );
     }
 
-    return _parseRemoteDnsAddress(options.remoteDnsAddress);
+    final remoteDns = _parseRemoteDnsAddress(options.remoteDnsAddress);
+    final bootstrapDns = _parseRemoteDnsAddress(options.bootstrapDnsAddress);
+
+    // Bootstrap DNS must use a literal IP host so resolving the proxy server domain
+    // can never trigger a recursive DNS bootstrap loop.
+    if (!_isIpLiteral(bootstrapDns.server)) {
+      throw const EngineException(
+        EngineErrorCode.invalidConfig,
+        field: 'dns',
+      );
+    }
+
+    return _ValidatedTunOptions(
+      remoteDns: remoteDns,
+      bootstrapDns: bootstrapDns,
+    );
+  }
+
+  bool _isIpLiteral(String host) {
+    var normalized = host.trim();
+    if (normalized.isEmpty) {
+      return false;
+    }
+    if (normalized.startsWith('[') && normalized.endsWith(']')) {
+      normalized = normalized.substring(1, normalized.length - 1);
+    }
+    return InternetAddress.tryParse(normalized) != null;
   }
 
   _ParsedRemoteDns _parseRemoteDnsAddress(String rawAddress) {

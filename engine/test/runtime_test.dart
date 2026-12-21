@@ -161,22 +161,63 @@ void main() {
       expect(inbounds.first['mtu'], 9000);
     });
 
-    test('routes all traffic and DNS exclusively through proxy using sing-box 1.14.10 DNS format', () {
-      final config = builder.build(dummyProfile());
+    test('routes all traffic and DNS exclusively through proxy for IP-based servers without bootstrap-dns', () {
+      for (final ipServer in <String>['198.51.100.10', '2001:db8::10']) {
+        final config = builder.build(dummyProfile(server: ipServer));
+
+        final outbounds = config['outbounds'] as List<Map<String, dynamic>>;
+        expect(outbounds.length, 1);
+        expect(outbounds.first['tag'], 'proxy');
+        expect(outbounds.first.containsKey('domain_resolver'), isFalse);
+        expect(outbounds.any((o) => o['type'] == 'direct'), isFalse);
+
+        final dns = config['dns'] as Map<String, dynamic>;
+        expect(dns['final'], 'remote-dns');
+        expect(dns.containsKey('independent_cache'), isFalse);
+        final dnsServers = dns['servers'] as List<Map<String, dynamic>>;
+        expect(dnsServers.length, 1);
+        expect(dnsServers.first.containsKey('address'), isFalse);
+        expect(
+          dnsServers.first,
+          equals(<String, dynamic>{
+            'type': 'https',
+            'tag': 'remote-dns',
+            'server': '1.1.1.1',
+            'server_port': 443,
+            'path': '/dns-query',
+            'detour': 'proxy',
+          }),
+        );
+
+        final route = config['route'] as Map<String, dynamic>;
+        expect(route['final'], 'proxy');
+        expect(route['auto_detect_interface'], isTrue);
+        expect(route.containsKey('default_domain_resolver'), isFalse);
+        final rules = route['rules'] as List<Map<String, dynamic>>;
+        expect(
+          rules,
+          equals(<Map<String, dynamic>>[
+            <String, dynamic>{'action': 'sniff'},
+            <String, dynamic>{'protocol': 'dns', 'action': 'hijack-dns'},
+          ]),
+        );
+      }
+    });
+
+    test('attaches encrypted bootstrap-dns strictly to proxy outbound domain_resolver for domain-based servers', () {
+      final config = builder.build(dummyProfile(server: 'vpn.example.com'));
 
       final outbounds = config['outbounds'] as List<Map<String, dynamic>>;
       expect(outbounds.length, 1);
       expect(outbounds.first['tag'], 'proxy');
-      expect(outbounds.any((o) => o['type'] == 'direct'), isFalse);
+      expect(outbounds.first['domain_resolver'], 'bootstrap-dns');
 
       final dns = config['dns'] as Map<String, dynamic>;
       expect(dns['final'], 'remote-dns');
-      expect(dns.containsKey('independent_cache'), isFalse);
       final dnsServers = dns['servers'] as List<Map<String, dynamic>>;
-      expect(dnsServers.length, 1);
-      expect(dnsServers.first.containsKey('address'), isFalse);
+      expect(dnsServers.length, 2);
       expect(
-        dnsServers.first,
+        dnsServers[0],
         equals(<String, dynamic>{
           'type': 'https',
           'tag': 'remote-dns',
@@ -186,17 +227,35 @@ void main() {
           'detour': 'proxy',
         }),
       );
+      expect(
+        dnsServers[1],
+        equals(<String, dynamic>{
+          'type': 'https',
+          'tag': 'bootstrap-dns',
+          'server': '1.1.1.1',
+          'server_port': 443,
+          'path': '/dns-query',
+        }),
+      );
+      expect(dnsServers[1].containsKey('detour'), isFalse);
 
       final route = config['route'] as Map<String, dynamic>;
-      expect(route['final'], 'proxy');
-      expect(route['auto_detect_interface'], isTrue);
-      final rules = route['rules'] as List<Map<String, dynamic>>;
+      expect(route.containsKey('default_domain_resolver'), isFalse);
+      expect(() => validator.validate(config), returnsNormally);
+    });
+
+    test('rejects domain-based bootstrapDnsAddress to prevent recursive bootstrap loops', () {
+      const badBootstrapBuilder = AndroidSingboxConfigBuilder(
+        options: AndroidTunOptions(
+          bootstrapDnsAddress: 'https://dns.google/dns-query',
+        ),
+      );
+
       expect(
-        rules,
-        equals(<Map<String, dynamic>>[
-          <String, dynamic>{'action': 'sniff'},
-          <String, dynamic>{'protocol': 'dns', 'action': 'hijack-dns'},
-        ]),
+        () => badBootstrapBuilder.build(dummyProfile(server: 'vpn.example.com')),
+        throwsA(
+          const EngineException(EngineErrorCode.invalidConfig, field: 'dns'),
+        ),
       );
     });
 
@@ -578,6 +637,7 @@ void main() {
 
       await controller.connect(dummyProfile(id: 'p-pending'));
 
+      // Controller must faithfully mirror runtime state and never fake `connected`.
       expect(controller.currentState.status, EngineConnectionStatus.connecting);
       expect(controller.currentState.activeProfileId, 'p-pending');
 

@@ -6,3 +6,6 @@ export 'singbox_config_generator.dart';
 export 'trojan_outbound_builder.dart';
 export 'vless_outbound_builder.dart';
 export 'vmess_outbound_builder.dart';
+export 'xray_config_generator.dart';
+export 'xray_config_validator.dart';
+export 'xray_outbound_builders.dart';

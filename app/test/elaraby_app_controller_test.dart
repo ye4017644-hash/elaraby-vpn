@@ -1,0 +1,403 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:elaraby_app/core/android_storage_paths.dart';
+import 'package:elaraby_app/core/app_theme_store.dart';
+import 'package:elaraby_app/core/elaraby_app_controller.dart';
+import 'package:elaraby_app/core/subscription_fetcher.dart';
+import 'package:elaraby_engine/models/models.dart';
+import 'package:elaraby_engine/runtime/runtime.dart';
+import 'package:elaraby_engine/storage/storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() {
+  const vlessUri =
+      'vless://11111111-2222-3333-4444-555555555555@vless.example.com:443'
+      '?security=reality&encryption=none&pbk=testpbk123&fp=random&spx=%2F'
+      '&type=tcp&flow=xtls-rprx-vision&sni=vless.example.com&sid=01020304#NL-Reality';
+
+  const trojanUri =
+      'trojan://secretpass@trojan.example.com:443'
+      '?security=tls&sni=trojan.example.com#DE-Trojan';
+
+  const hysteria2Uri =
+      'hysteria2://hy2pass@hy2.example.com:443/?sni=hy2.example.com#HY2-Node';
+
+  Directory createTempDir() {
+    final dir = Directory.systemTemp.createTempSync('elaraby_ctrl_test_');
+    addTearDown(() {
+      if (dir.existsSync()) {
+        dir.deleteSync(recursive: true);
+      }
+    });
+    return dir;
+  }
+
+  ({
+    ElarabyAppController controller,
+    _FakeVpnRuntime runtime,
+    AppStoragePaths paths,
+  }) buildHarness({
+    required Directory dir,
+    SubscriptionFetcher? subscriptionFetcher,
+    DateTime Function()? clock,
+  }) {
+    final paths = AppStoragePaths.fromBaseDir(dir.path);
+    final keyManager = StorageKeyManager(
+      wrappedKeyStore: AtomicFileStore(paths.wrappedKeyFilePath),
+      keyWrapper: _FakeKeyWrapper(),
+    );
+    final vaultRepository = EncryptedVaultRepository(
+      vaultStore: AtomicFileStore(paths.vaultFilePath),
+      keyManager: keyManager,
+    );
+    final localeStore = AppLocaleStore(
+      store: AtomicFileStore(paths.localeFilePath),
+    );
+    final themeStore = AppThemeStore(
+      store: AtomicFileStore(paths.themeFilePath),
+    );
+    final runtime = _FakeVpnRuntime();
+    final connectionController = ConnectionController(
+      runtime: runtime,
+      configBuilder: const AndroidXrayConfigBuilder(),
+    );
+
+    final controller = ElarabyAppController(
+      vaultRepository: vaultRepository,
+      localeStore: localeStore,
+      themeStore: themeStore,
+      connectionController: connectionController,
+      subscriptionFetcher: subscriptionFetcher ?? _FakeSubscriptionFetcher(),
+      clock: clock ?? () => DateTime.utc(2026, 12, 22, 12, 0, 0),
+    );
+    addTearDown(controller.dispose);
+
+    return (controller: controller, runtime: runtime, paths: paths);
+  }
+
+  group('AppStoragePaths & AppThemeStore', () {
+    test('builds expected storage file names including locale.json', () {
+      final dir = createTempDir();
+      final paths = AppStoragePaths.fromBaseDir('${dir.path}${Platform.pathSeparator}');
+
+      expect(paths.vaultFilePath, endsWith('vault.enc'));
+      expect(paths.wrappedKeyFilePath, endsWith('vault.key'));
+      expect(paths.localeFilePath, endsWith('locale.json'));
+      expect(paths.themeFilePath, endsWith('theme.txt'));
+    });
+
+    test('AppThemeStore defaults to system, persists values, and tolerates corrupt bytes', () async {
+      final dir = createTempDir();
+      final paths = AppStoragePaths.fromBaseDir(dir.path);
+      final rawStore = AtomicFileStore(paths.themeFilePath);
+      final themeStore = AppThemeStore(store: rawStore);
+
+      expect(await themeStore.loadThemeMode(), ThemeMode.system);
+
+      await themeStore.saveThemeMode(ThemeMode.dark);
+      expect(await themeStore.loadThemeMode(), ThemeMode.dark);
+
+      await themeStore.saveThemeMode(ThemeMode.light);
+      expect(await themeStore.loadThemeMode(), ThemeMode.light);
+
+      await rawStore.writeBytes(Uint8List.fromList(<int>[0xFF, 0xFE, 0x00]));
+      expect(await themeStore.loadThemeMode(), ThemeMode.system);
+    });
+  });
+
+  group('ElarabyAppController - Inspect, Import & Persistence', () {
+    test('inspectImportInput classifies single URI, Hysteria2, HTTPS subscription, and rejects HTTP', () async {
+      final dir = createTempDir();
+      final harness = buildHarness(dir: dir);
+      await harness.controller.initialize();
+
+      final vlessPreview = harness.controller.inspectImportInput(vlessUri);
+      expect(vlessPreview.kind, ImportInputKind.profile);
+      expect(vlessPreview.profile?.protocol, VpnProtocol.vless);
+      expect(vlessPreview.isHysteria2, isFalse);
+
+      final hy2Preview = harness.controller.inspectImportInput(hysteria2Uri);
+      expect(hy2Preview.kind, ImportInputKind.profile);
+      expect(hy2Preview.profile?.protocol, VpnProtocol.hysteria2);
+      expect(hy2Preview.isHysteria2, isTrue);
+
+      final subPreview = harness.controller.inspectImportInput(
+        'https://sub.example.com/feed',
+      );
+      expect(subPreview.kind, ImportInputKind.subscription);
+      expect(subPreview.subscriptionUri?.host, 'sub.example.com');
+
+      final httpPreview = harness.controller.inspectImportInput(
+        'http://insecure.example.com/feed',
+      );
+      expect(httpPreview.kind, ImportInputKind.unrecognized);
+      expect(
+        httpPreview.fetchErrorCode,
+        SubscriptionFetchErrorCode.invalidUrl,
+      );
+
+      final badPreview = harness.controller.inspectImportInput('not-a-link');
+      expect(badPreview.kind, ImportInputKind.unrecognized);
+      expect(badPreview.engineErrorCode, isNotNull);
+    });
+
+    test('imports single VLESS URI into encrypted vault and persists across reloads', () async {
+      final dir = createTempDir();
+      final harness1 = buildHarness(dir: dir);
+      await harness1.controller.initialize();
+
+      final saved = await harness1.controller.importSingleProfileUri(vlessUri);
+      expect(harness1.controller.profiles, hasLength(1));
+      expect(harness1.controller.manualProfiles, hasLength(1));
+      expect(harness1.controller.activeProfileId, saved.id);
+      expect(harness1.controller.activeProfile?.server, 'vless.example.com');
+
+      await harness1.controller.setLocale(const Locale('ar'));
+      await harness1.controller.setThemeMode(ThemeMode.dark);
+
+      final harness2 = buildHarness(dir: dir);
+      await harness2.controller.initialize();
+
+      expect(harness2.controller.profiles, hasLength(1));
+      expect(harness2.controller.activeProfileId, saved.id);
+      expect(harness2.controller.locale, const Locale('ar'));
+      expect(harness2.controller.themeMode, ThemeMode.dark);
+    });
+
+    test('allows saving Hysteria2 profile and cleanly rejects on connect with unsupportedProtocol', () async {
+      final dir = createTempDir();
+      final harness = buildHarness(dir: dir);
+      await harness.controller.initialize();
+
+      final hy2 = await harness.controller.importSingleProfileUri(hysteria2Uri);
+      expect(harness.controller.profiles, hasLength(1));
+      expect(harness.controller.activeProfileId, hy2.id);
+
+      await harness.controller.connect();
+
+      expect(harness.runtime.startCallCount, 0);
+      expect(
+        harness.controller.lastEngineError,
+        EngineErrorCode.unsupportedProtocol,
+      );
+      expect(
+        harness.controller.connectionState.status,
+        isNot(EngineConnectionStatus.connected),
+      );
+    });
+  });
+
+  group('ElarabyAppController - Subscriptions, Cascade Delete & Runtime Wiring', () {
+    test('imports, refreshes, and cascade-deletes subscription and all its profiles', () async {
+      final dir = createTempDir();
+      var payload = '$vlessUri\n$trojanUri\n';
+      final fetcher = _FakeSubscriptionFetcher(
+        onFetch: (String url) async => payload,
+      );
+      var tick = 0;
+      final harness = buildHarness(
+        dir: dir,
+        subscriptionFetcher: fetcher,
+        clock: () => DateTime.utc(2026, 12, 22, 12, tick++),
+      );
+      await harness.controller.initialize();
+
+      // Add one manual profile first so we verify cascade delete only removes subscription profiles.
+      final manual = await harness.controller.importSingleProfileUri(trojanUri);
+
+      final importResult = await harness.controller.importSubscriptionUrl(
+        'https://sub.example.com/list',
+        name: 'Primary Sub',
+      );
+      expect(importResult.subscription.name, 'Primary Sub');
+      expect(importResult.importedCount, 2);
+      expect(importResult.hasHysteria2Profiles, isFalse);
+      expect(harness.controller.subscriptions, hasLength(1));
+      expect(
+        harness.controller.countProfilesForSubscription(
+          importResult.subscription.id,
+        ),
+        2,
+      );
+      expect(harness.controller.manualProfiles, hasLength(1));
+
+      // Refresh subscription with a smaller Base64-encoded list including a Hysteria2 node.
+      payload = base64Encode(utf8.encode('$vlessUri\n$hysteria2Uri\n'));
+      final refreshResult = await harness.controller.refreshSubscription(
+        importResult.subscription.id,
+      );
+      expect(refreshResult.importedCount, 2);
+      expect(refreshResult.hasHysteria2Profiles, isTrue);
+
+      // Select a profile from the subscription and connect.
+      final subProfiles = harness.controller.profilesForSubscription(
+        importResult.subscription.id,
+      );
+      final vlessSubProfile = subProfiles.firstWhere(
+        (p) => p.protocol == VpnProtocol.vless,
+      );
+      await harness.controller.selectActiveProfile(vlessSubProfile.id);
+      await harness.controller.connect();
+      expect(
+        harness.controller.connectionState.status,
+        EngineConnectionStatus.connected,
+      );
+
+      // Cascade delete subscription while active -> must disconnect first and remove its profiles.
+      await harness.controller.deleteSubscription(importResult.subscription.id);
+      expect(harness.runtime.stopCallCount, greaterThanOrEqualTo(1));
+      expect(
+        harness.controller.connectionState.status,
+        EngineConnectionStatus.disconnected,
+      );
+      expect(harness.controller.subscriptions, isEmpty);
+      expect(harness.controller.profiles, hasLength(1));
+      expect(harness.controller.profiles.single.id, manual.id);
+    });
+
+    test('switching or deleting active profile while connected stops tunnel first', () async {
+      final dir = createTempDir();
+      final harness = buildHarness(dir: dir);
+      await harness.controller.initialize();
+
+      final p1 = await harness.controller.importSingleProfileUri(vlessUri);
+      final p2 = await harness.controller.importSingleProfileUri(trojanUri);
+
+      await harness.controller.connect();
+      expect(harness.runtime.startCallCount, 1);
+      expect(
+        harness.controller.connectionState.status,
+        EngineConnectionStatus.connected,
+      );
+
+      // Switch to p2 -> disconnects first.
+      await harness.controller.selectActiveProfile(p2.id);
+      expect(harness.runtime.stopCallCount, 1);
+      expect(harness.controller.activeProfileId, p2.id);
+      expect(
+        harness.controller.connectionState.status,
+        EngineConnectionStatus.disconnected,
+      );
+
+      // Connect p2 then delete p2 -> disconnects first and removes p2.
+      await harness.controller.connect();
+      expect(harness.runtime.startCallCount, 2);
+      await harness.controller.deleteProfile(p2.id);
+      expect(harness.runtime.stopCallCount, 2);
+      expect(harness.controller.profiles.map((p) => p.id), <String>[p1.id]);
+      expect(harness.controller.activeProfileId, isNull);
+    });
+
+    test('records typed fetch error when subscription download fails', () async {
+      final dir = createTempDir();
+      final fetcher = _FakeSubscriptionFetcher(
+        onFetch: (String url) async {
+          throw const SubscriptionFetchException(
+            SubscriptionFetchErrorCode.fetchFailed,
+          );
+        },
+      );
+      final harness = buildHarness(dir: dir, subscriptionFetcher: fetcher);
+      await harness.controller.initialize();
+
+      await expectLater(
+        () => harness.controller.importSubscriptionUrl(
+          'https://sub.example.com/fail',
+        ),
+        throwsA(
+          isA<SubscriptionFetchException>().having(
+            (e) => e.code,
+            'code',
+            SubscriptionFetchErrorCode.fetchFailed,
+          ),
+        ),
+      );
+      expect(
+        harness.controller.lastFetchError,
+        SubscriptionFetchErrorCode.fetchFailed,
+      );
+    });
+  });
+}
+
+class _FakeSubscriptionFetcher extends SubscriptionFetcher {
+  _FakeSubscriptionFetcher({this.onFetch});
+
+  final Future<String> Function(String rawUrl)? onFetch;
+
+  @override
+  Future<String> fetch(String rawUrl) async {
+    SubscriptionFetcher.validateUrl(rawUrl);
+    final handler = onFetch;
+    if (handler == null) {
+      return '';
+    }
+    return handler(rawUrl);
+  }
+}
+
+class _FakeKeyWrapper implements StorageKeyWrapper {
+  @override
+  Future<Uint8List> wrapKey(Uint8List rawKey) async {
+    validateStorageKeyLength(rawKey);
+    return Uint8List.fromList(
+      rawKey.map((b) => b ^ 0x5A).toList(growable: false),
+    );
+  }
+
+  @override
+  Future<Uint8List> unwrapKey(Uint8List wrappedKey) async {
+    validateStorageKeyLength(wrappedKey);
+    return Uint8List.fromList(
+      wrappedKey.map((b) => b ^ 0x5A).toList(growable: false),
+    );
+  }
+}
+
+class _FakeVpnRuntime implements VpnRuntime {
+  final StreamController<EngineConnectionState> _controller =
+      StreamController<EngineConnectionState>.broadcast();
+
+  EngineConnectionState _state = EngineConnectionState.disconnected();
+  int startCallCount = 0;
+  int stopCallCount = 0;
+
+  @override
+  EngineConnectionState get currentState => _state;
+
+  @override
+  Stream<EngineConnectionState> get stateStream => _controller.stream;
+
+  @override
+  Future<void> start({
+    required String profileId,
+    required String configJson,
+  }) async {
+    startCallCount++;
+    _emit(EngineConnectionState.connecting(profileId));
+    _emit(EngineConnectionState.connected(profileId));
+  }
+
+  @override
+  Future<void> stop() async {
+    stopCallCount++;
+    _emit(EngineConnectionState.disconnecting(_state.activeProfileId));
+    _emit(EngineConnectionState.disconnected());
+  }
+
+  @override
+  Future<void> dispose() async {
+    await _controller.close();
+  }
+
+  void _emit(EngineConnectionState next) {
+    _state = next;
+    if (!_controller.isClosed) {
+      _controller.add(next);
+    }
+  }
+}

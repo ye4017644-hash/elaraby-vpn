@@ -50,6 +50,20 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        MethodChannel(messenger, STORAGE_CHANNEL_NAME).setMethodCallHandler { call, result ->
+            when (call.method) {
+                METHOD_GET_APP_STORAGE_DIR -> {
+                    val dir = filesDir?.absolutePath
+                    if (dir.isNullOrBlank()) {
+                        result.error(ERROR_STORAGE_DIR_UNAVAILABLE, null, null)
+                    } else {
+                        result.success(dir)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         MethodChannel(messenger, VPN_CHANNEL_NAME).setMethodCallHandler { call, result ->
             when (call.method) {
                 METHOD_VPN_START -> handleVpnStart(call.arguments, result)
@@ -335,6 +349,9 @@ class MainActivity : FlutterActivity() {
         private const val METHOD_WRAP_KEY = "wrapKey"
         private const val METHOD_UNWRAP_KEY = "unwrapKey"
 
+        private const val STORAGE_CHANNEL_NAME = "com.elaraby.vpn/storage"
+        private const val METHOD_GET_APP_STORAGE_DIR = "getAppStorageDir"
+
         private const val VPN_CHANNEL_NAME = "com.elaraby.vpn/vpn"
         private const val VPN_STATE_CHANNEL_NAME = "com.elaraby.vpn/vpn_state"
         private const val METHOD_VPN_START = "start"
@@ -351,5 +368,6 @@ class MainActivity : FlutterActivity() {
         private const val ERROR_VPN_PERMISSION_DENIED = "VPN_PERMISSION_DENIED"
         private const val ERROR_RUNTIME_START_FAILED = "RUNTIME_START_FAILED"
         private const val ERROR_RUNTIME_STOP_FAILED = "RUNTIME_STOP_FAILED"
+        private const val ERROR_STORAGE_DIR_UNAVAILABLE = "STORAGE_DIR_UNAVAILABLE"
     }
 }

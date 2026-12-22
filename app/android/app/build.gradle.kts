@@ -33,6 +33,16 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    packaging {
+        jniLibs {
+            excludes += setOf(
+                "lib/armeabi-v7a/**",
+                "lib/x86/**",
+                "lib/x86_64/**",
+            )
+        }
+    }
 }
 
 kotlin {
@@ -46,5 +56,5 @@ flutter {
 }
 
 dependencies {
-    implementation(files("libs/libbox.aar"))
+    implementation(files("libs/libXray.aar"))
 }

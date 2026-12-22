@@ -29,7 +29,7 @@ class _ElarabyBootstrapAppState extends State<ElarabyBootstrapApp> {
     _runtime = AndroidVpnRuntime();
     _controller = ConnectionController(
       runtime: _runtime,
-      configBuilder: const AndroidSingboxConfigBuilder(),
+      configBuilder: const AndroidXrayConfigBuilder(),
     );
     _ipChecker = ExternalIpChecker();
   }

@@ -1,0 +1,141 @@
+{
+  "@@locale": "ru",
+
+  "appTitle": "ELARABY VPN",
+
+  "navHome": "Главная",
+  "navProfiles": "Профили",
+  "navSettings": "Настройки",
+
+  "actionCancel": "Отмена",
+  "actionDelete": "Удалить",
+  "actionSave": "Сохранить",
+  "actionImport": "Импорт",
+  "actionRefresh": "Обновить",
+  "actionPaste": "Вставить",
+  "actionClear": "Очистить",
+  "actionClose": "Закрыть",
+
+  "homeStatusDisconnected": "Отключено",
+  "homeStatusConnecting": "Подключение...",
+  "homeStatusConnected": "Подключено",
+  "homeStatusDisconnecting": "Отключение...",
+  "homeStatusError": "Ошибка подключения",
+
+  "homeConnect": "Подключить",
+  "homeDisconnect": "Отключить",
+  "homeActiveProfileLabel": "Активный профиль",
+  "homeNoProfileSelected": "Профиль не выбран",
+  "homeSelectProfileHint": "Выберите профиль на вкладке «Профили», чтобы подключиться.",
+  "homeGoToProfiles": "Открыть профили",
+  "homeNotificationPermissionNotice": "Разрешение на уведомления отключено. VPN-туннель продолжит работать без уведомления о состоянии.",
+
+  "profilesTitle": "Профили",
+  "profilesEmptyTitle": "Профилей пока нет",
+  "profilesEmptySubtitle": "Импортируйте ссылку профиля или подписки, чтобы начать.",
+  "profilesImportButton": "Импорт",
+  "profilesSectionSubscriptions": "Подписки",
+  "profilesSectionManual": "Отдельные профили",
+  "profilesActiveBadge": "Активен",
+  "profilesCountLabel": "{count, plural, =0{0 профилей} one{{count} профиль} few{{count} профиля} many{{count} профилей} other{{count} профиля}}",
+  "@profilesCountLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "profilesLastUpdated": "Обновлено: {timestamp}",
+  "@profilesLastUpdated": {
+    "placeholders": {
+      "timestamp": {
+        "type": "String"
+      }
+    }
+  },
+  "profilesNeverUpdated": "Ещё не обновлялось",
+  "profilesRefreshing": "Обновление...",
+  "profilesDeleteProfileTitle": "Удалить профиль?",
+  "profilesDeleteProfileMessage": "Удалить «{name}» из сохранённых профилей?",
+  "@profilesDeleteProfileMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "profilesDeleteSubscriptionTitle": "Удалить подписку?",
+  "profilesDeleteSubscriptionMessage": "{count, plural, =0{Подписка «{name}» будет удалена. Связанных сохранённых профилей нет.} one{Подписка «{name}» и связанный с ней {count} сохранённый профиль будут удалены.} few{Подписка «{name}» и все связанные с ней {count} сохранённых профиля будут удалены.} many{Подписка «{name}» и все связанные с ней {count} сохранённых профилей будут удалены.} other{Подписка «{name}» и все связанные с ней сохранённые профили ({count}) будут удалены.}}",
+  "@profilesDeleteSubscriptionMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "importTitle": "Импорт ссылки",
+  "importInputLabel": "URI профиля или URL подписки",
+  "importInputHint": "Вставьте ссылку vless://, vmess://, trojan://, ss://, hy2:// или https://",
+  "importSubscriptionNameLabel": "Название подписки (необязательно)",
+  "importDetectedProfile": "Обнаружен отдельный профиль",
+  "importDetectedSubscription": "Обнаружен URL подписки",
+  "importUnrecognizedLink": "Нераспознанный формат ссылки",
+  "importProtocolLabel": "Протокол",
+  "importServerLabel": "Сервер",
+  "importHysteria2Warning": "Профили Hysteria2 можно сохранить, но текущее ядро Xray для Android пока не поддерживает подключение по Hysteria2.",
+  "importClipboardEmpty": "Буфер обмена пуст",
+  "importWorking": "Импорт...",
+  "importProfileSaved": "Профиль сохранён",
+  "importSubscriptionSaved": "{count, plural, =0{Профили не импортированы} one{Импортирован {count} профиль} few{Импортировано {count} профиля} many{Импортировано {count} профилей} other{Импортировано профилей: {count}}}",
+  "@importSubscriptionSaved": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "settingsTitle": "Настройки",
+  "settingsLanguageTitle": "Язык",
+  "settingsLanguageEnglish": "English",
+  "settingsLanguageArabic": "العربية",
+  "settingsLanguageRussian": "Русский",
+  "settingsThemeTitle": "Оформление",
+  "settingsThemeSystem": "Как в системе",
+  "settingsThemeLight": "Светлая",
+  "settingsThemeDark": "Тёмная",
+  "settingsPrivacyTitle": "Конфиденциальность и хранение",
+  "settingsPrivacySummary": "Без логов. Профили шифруются локально на этом устройстве.",
+  "settingsLicensesTitle": "Лицензии открытого ПО",
+  "settingsLicensesSummary": "Использует libXray (MIT) и Xray-core (MPL-2.0).",
+  "settingsLicensesViewAll": "Показать уведомления",
+
+  "errorInvalidUri": "Неверный формат ссылки.",
+  "errorInputTooLarge": "Введённые данные слишком велики для обработки.",
+  "errorUnsupportedProtocol": "Этот протокол не поддерживается текущим ядром VPN.",
+  "errorUnsupportedTransport": "Этот тип транспорта не поддерживается.",
+  "errorUnsupportedSecurity": "Этот режим безопасности не поддерживается.",
+  "errorUnsupportedFeature": "В профиле используется неподдерживаемая функция.",
+  "errorMissingRequiredField": "В профиле отсутствует обязательное поле.",
+  "errorInvalidHost": "Некорректный адрес сервера.",
+  "errorInvalidPort": "Некорректный порт сервера.",
+  "errorInvalidEncoding": "Некорректная кодировка ссылки.",
+  "errorInvalidJson": "Данные конфигурации не являются корректным JSON.",
+  "errorEmptySubscription": "Подписка не содержит действительных профилей.",
+  "errorInvalidConfig": "Сформированная конфигурация VPN некорректна.",
+  "errorLoggingNotDisabled": "Запуск отклонён: не пройдена проверка полного отключения логов.",
+  "errorInvalidStorageKey": "Некорректный ключ защищённого хранилища.",
+  "errorStorageDecryptionFailed": "Не удалось расшифровать сохранённые профили.",
+  "errorStorageCorrupted": "Хранилище сохранённых профилей повреждено.",
+  "errorStorageReadFailed": "Не удалось прочитать сохранённые профили.",
+  "errorStorageWriteFailed": "Не удалось сохранить изменения в зашифрованное хранилище.",
+  "errorRuntimeStartFailed": "Не удалось запустить VPN-туннель.",
+  "errorRuntimeStopFailed": "Не удалось корректно остановить VPN-туннель.",
+  "errorUnknown": "Произошла непредвиденная ошибка.",
+  "errorSubscriptionInvalidUrl": "Ссылки подписок должны использовать HTTPS.",
+  "errorSubscriptionFetchFailed": "Не удалось загрузить подписку."
+}

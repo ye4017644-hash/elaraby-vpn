@@ -1,0 +1,141 @@
+{
+  "@@locale": "en",
+
+  "appTitle": "ELARABY VPN",
+
+  "navHome": "Home",
+  "navProfiles": "Profiles",
+  "navSettings": "Settings",
+
+  "actionCancel": "Cancel",
+  "actionDelete": "Delete",
+  "actionSave": "Save",
+  "actionImport": "Import",
+  "actionRefresh": "Refresh",
+  "actionPaste": "Paste",
+  "actionClear": "Clear",
+  "actionClose": "Close",
+
+  "homeStatusDisconnected": "Disconnected",
+  "homeStatusConnecting": "Connecting...",
+  "homeStatusConnected": "Connected",
+  "homeStatusDisconnecting": "Disconnecting...",
+  "homeStatusError": "Connection error",
+
+  "homeConnect": "Connect",
+  "homeDisconnect": "Disconnect",
+  "homeActiveProfileLabel": "Active profile",
+  "homeNoProfileSelected": "No profile selected",
+  "homeSelectProfileHint": "Choose a profile from the Profiles tab to connect.",
+  "homeGoToProfiles": "Open Profiles",
+  "homeNotificationPermissionNotice": "Notification permission is off. The VPN tunnel will still run without a status notification.",
+
+  "profilesTitle": "Profiles",
+  "profilesEmptyTitle": "No profiles yet",
+  "profilesEmptySubtitle": "Import a profile URI or subscription link to get started.",
+  "profilesImportButton": "Import",
+  "profilesSectionSubscriptions": "Subscriptions",
+  "profilesSectionManual": "Single profiles",
+  "profilesActiveBadge": "Active",
+  "profilesCountLabel": "{count, plural, =0{0 profiles} =1{1 profile} other{{count} profiles}}",
+  "@profilesCountLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "profilesLastUpdated": "Updated: {timestamp}",
+  "@profilesLastUpdated": {
+    "placeholders": {
+      "timestamp": {
+        "type": "String"
+      }
+    }
+  },
+  "profilesNeverUpdated": "Not updated yet",
+  "profilesRefreshing": "Refreshing...",
+  "profilesDeleteProfileTitle": "Delete profile?",
+  "profilesDeleteProfileMessage": "Remove \"{name}\" from your saved profiles?",
+  "@profilesDeleteProfileMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "profilesDeleteSubscriptionTitle": "Delete subscription?",
+  "profilesDeleteSubscriptionMessage": "{count, plural, =0{This will delete \"{name}\". No saved profiles are attached to it.} =1{This will delete \"{name}\" and its 1 saved profile.} other{This will delete \"{name}\" and all {count} of its saved profiles.}}",
+  "@profilesDeleteSubscriptionMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "importTitle": "Import link",
+  "importInputLabel": "Profile URI or subscription URL",
+  "importInputHint": "Paste vless://, vmess://, trojan://, ss://, hy2://, or https:// link",
+  "importSubscriptionNameLabel": "Subscription name (optional)",
+  "importDetectedProfile": "Single profile detected",
+  "importDetectedSubscription": "Subscription URL detected",
+  "importUnrecognizedLink": "Unrecognized link format",
+  "importProtocolLabel": "Protocol",
+  "importServerLabel": "Server",
+  "importHysteria2Warning": "Hysteria2 profiles can be saved, but the current Android Xray core does not support connecting to Hysteria2 yet.",
+  "importClipboardEmpty": "Clipboard is empty",
+  "importWorking": "Importing...",
+  "importProfileSaved": "Profile saved",
+  "importSubscriptionSaved": "{count, plural, =1{Imported 1 profile} other{Imported {count} profiles}}",
+  "@importSubscriptionSaved": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "settingsTitle": "Settings",
+  "settingsLanguageTitle": "Language",
+  "settingsLanguageEnglish": "English",
+  "settingsLanguageArabic": "العربية",
+  "settingsLanguageRussian": "Русский",
+  "settingsThemeTitle": "Appearance",
+  "settingsThemeSystem": "System default",
+  "settingsThemeLight": "Light",
+  "settingsThemeDark": "Dark",
+  "settingsPrivacyTitle": "Privacy & storage",
+  "settingsPrivacySummary": "Zero logging. Profiles are encrypted locally on this device.",
+  "settingsLicensesTitle": "Open-source licenses",
+  "settingsLicensesSummary": "Uses libXray (MIT) and Xray-core (MPL-2.0).",
+  "settingsLicensesViewAll": "View notices",
+
+  "errorInvalidUri": "The link format is invalid.",
+  "errorInputTooLarge": "The input is too large to process.",
+  "errorUnsupportedProtocol": "This protocol is not supported by the current VPN core.",
+  "errorUnsupportedTransport": "This transport type is not supported.",
+  "errorUnsupportedSecurity": "This security mode is not supported.",
+  "errorUnsupportedFeature": "This profile uses an unsupported feature.",
+  "errorMissingRequiredField": "The profile is missing a required field.",
+  "errorInvalidHost": "The server address is invalid.",
+  "errorInvalidPort": "The server port is invalid.",
+  "errorInvalidEncoding": "The link encoding is invalid.",
+  "errorInvalidJson": "The configuration data is not valid JSON.",
+  "errorEmptySubscription": "The subscription did not contain any valid profiles.",
+  "errorInvalidConfig": "The generated VPN configuration is invalid.",
+  "errorLoggingNotDisabled": "Refused to start because zero-logging verification failed.",
+  "errorInvalidStorageKey": "Secure storage key is invalid.",
+  "errorStorageDecryptionFailed": "Could not decrypt saved profiles.",
+  "errorStorageCorrupted": "Saved profile storage is corrupted.",
+  "errorStorageReadFailed": "Could not read saved profiles.",
+  "errorStorageWriteFailed": "Could not save changes to encrypted storage.",
+  "errorRuntimeStartFailed": "Could not start the VPN tunnel.",
+  "errorRuntimeStopFailed": "Could not stop the VPN tunnel cleanly.",
+  "errorUnknown": "An unexpected error occurred.",
+  "errorSubscriptionInvalidUrl": "Subscription links must use HTTPS.",
+  "errorSubscriptionFetchFailed": "Could not download the subscription."
+}

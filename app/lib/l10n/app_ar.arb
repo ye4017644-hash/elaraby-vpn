@@ -1,0 +1,141 @@
+{
+  "@@locale": "ar",
+
+  "appTitle": "ELARABY VPN",
+
+  "navHome": "الرئيسية",
+  "navProfiles": "الملفات",
+  "navSettings": "الإعدادات",
+
+  "actionCancel": "إلغاء",
+  "actionDelete": "حذف",
+  "actionSave": "حفظ",
+  "actionImport": "استيراد",
+  "actionRefresh": "تحديث",
+  "actionPaste": "لصق",
+  "actionClear": "مسح",
+  "actionClose": "إغلاق",
+
+  "homeStatusDisconnected": "غير متصل",
+  "homeStatusConnecting": "جارٍ الاتصال...",
+  "homeStatusConnected": "متصل",
+  "homeStatusDisconnecting": "جارٍ قطع الاتصال...",
+  "homeStatusError": "خطأ في الاتصال",
+
+  "homeConnect": "اتصال",
+  "homeDisconnect": "قطع الاتصال",
+  "homeActiveProfileLabel": "الملف النشط",
+  "homeNoProfileSelected": "لم يتم اختيار ملف",
+  "homeSelectProfileHint": "اختر ملفاً من تبويب الملفات للاتصال.",
+  "homeGoToProfiles": "فتح الملفات",
+  "homeNotificationPermissionNotice": "إذن الإشعارات غير مفعّل. سيستمر نفق VPN في العمل دون إشعار الحالة.",
+
+  "profilesTitle": "الملفات",
+  "profilesEmptyTitle": "لا توجد ملفات بعد",
+  "profilesEmptySubtitle": "استورد رابط ملف أو رابط اشتراك للبدء.",
+  "profilesImportButton": "استيراد",
+  "profilesSectionSubscriptions": "الاشتراكات",
+  "profilesSectionManual": "ملفات فردية",
+  "profilesActiveBadge": "نشط",
+  "profilesCountLabel": "{count, plural, zero{0 ملفات} one{ملف واحد} two{ملفان} few{{count} ملفات} many{{count} ملفاً} other{{count} ملف}}",
+  "@profilesCountLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "profilesLastUpdated": "آخر تحديث: {timestamp}",
+  "@profilesLastUpdated": {
+    "placeholders": {
+      "timestamp": {
+        "type": "String"
+      }
+    }
+  },
+  "profilesNeverUpdated": "لم يتم التحديث بعد",
+  "profilesRefreshing": "جارٍ التحديث...",
+  "profilesDeleteProfileTitle": "حذف الملف؟",
+  "profilesDeleteProfileMessage": "هل تريد إزالة «{name}» من الملفات المحفوظة؟",
+  "@profilesDeleteProfileMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "profilesDeleteSubscriptionTitle": "حذف الاشتراك؟",
+  "profilesDeleteSubscriptionMessage": "{count, plural, zero{سيتم حذف «{name}». لا توجد ملفات محفوظة مرتبطة بهذا الاشتراك.} one{سيتم حذف «{name}» والملف المحفوظ المرتبط به (ملف واحد).} two{سيتم حذف «{name}» والملفين المحفوظين المرتبطين به.} few{سيتم حذف «{name}» وجميع ملفاته المحفوظة ({count} ملفات).} many{سيتم حذف «{name}» وجميع ملفاته المحفوظة ({count} ملفاً).} other{سيتم حذف «{name}» وجميع ملفاته المحفوظة ({count} ملف).}}",
+  "@profilesDeleteSubscriptionMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "importTitle": "استيراد رابط",
+  "importInputLabel": "رابط ملف أو رابط اشتراك",
+  "importInputHint": "الصق رابط vless:// أو vmess:// أو trojan:// أو ss:// أو hy2:// أو https://",
+  "importSubscriptionNameLabel": "اسم الاشتراك (اختياري)",
+  "importDetectedProfile": "تم التعرف على ملف فردي",
+  "importDetectedSubscription": "تم التعرف على رابط اشتراك",
+  "importUnrecognizedLink": "صيغة الرابط غير معروفة",
+  "importProtocolLabel": "البروتوكول",
+  "importServerLabel": "الخادم",
+  "importHysteria2Warning": "يمكن حفظ ملفات Hysteria2، لكن نواة Xray الحالية على أندرويد لا تدعم الاتصال ببروتوكول Hysteria2 بعد.",
+  "importClipboardEmpty": "الحافظة فارغة",
+  "importWorking": "جارٍ الاستيراد...",
+  "importProfileSaved": "تم حفظ الملف",
+  "importSubscriptionSaved": "{count, plural, zero{لم يتم استيراد أي ملفات} one{تم استيراد ملف واحد} two{تم استيراد ملفين} few{تم استيراد {count} ملفات} many{تم استيراد {count} ملفاً} other{تم استيراد {count} ملف}}",
+  "@importSubscriptionSaved": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "settingsTitle": "الإعدادات",
+  "settingsLanguageTitle": "اللغة",
+  "settingsLanguageEnglish": "English",
+  "settingsLanguageArabic": "العربية",
+  "settingsLanguageRussian": "Русский",
+  "settingsThemeTitle": "المظهر",
+  "settingsThemeSystem": "افتراضي النظام",
+  "settingsThemeLight": "فاتح",
+  "settingsThemeDark": "داكن",
+  "settingsPrivacyTitle": "الخصوصية والتخزين",
+  "settingsPrivacySummary": "دون أي سجلات. تُحفظ الملفات مشفّرة محلياً على هذا الجهاز.",
+  "settingsLicensesTitle": "تراخيص المصادر المفتوحة",
+  "settingsLicensesSummary": "يستخدم libXray (MIT) وXray-core (MPL-2.0).",
+  "settingsLicensesViewAll": "عرض الإشعارات",
+
+  "errorInvalidUri": "صيغة الرابط غير صالحة.",
+  "errorInputTooLarge": "البيانات المدخلة كبيرة جداً ولا يمكن معالجتها.",
+  "errorUnsupportedProtocol": "هذا البروتوكول غير مدعوم في نواة VPN الحالية.",
+  "errorUnsupportedTransport": "نوع النقل هذا غير مدعوم.",
+  "errorUnsupportedSecurity": "وضع الأمان هذا غير مدعوم.",
+  "errorUnsupportedFeature": "يستخدم هذا الملف ميزة غير مدعومة.",
+  "errorMissingRequiredField": "ينقص هذا الملف حقل مطلوب.",
+  "errorInvalidHost": "عنوان الخادم غير صالح.",
+  "errorInvalidPort": "منفذ الخادم غير صالح.",
+  "errorInvalidEncoding": "ترميز الرابط غير صالح.",
+  "errorInvalidJson": "بيانات الإعداد ليست بصيغة JSON صالحة.",
+  "errorEmptySubscription": "لم يتضمن الاشتراك أي ملفات صالحة.",
+  "errorInvalidConfig": "إعداد VPN المُنشأ غير صالح.",
+  "errorLoggingNotDisabled": "تم رفض التشغيل لفشل التحقق من تعطيل السجلات بالكامل.",
+  "errorInvalidStorageKey": "مفتاح التخزين الآمن غير صالح.",
+  "errorStorageDecryptionFailed": "تعذّر فك تشفير الملفات المحفوظة.",
+  "errorStorageCorrupted": "ملف التخزين المحفوظ تالف.",
+  "errorStorageReadFailed": "تعذّرت قراءة الملفات المحفوظة.",
+  "errorStorageWriteFailed": "تعذّر حفظ التغييرات في التخزين المشفّر.",
+  "errorRuntimeStartFailed": "تعذّر تشغيل نفق VPN.",
+  "errorRuntimeStopFailed": "تعذّر إيقاف نفق VPN بشكل سليم.",
+  "errorUnknown": "حدث خطأ غير متوقع.",
+  "errorSubscriptionInvalidUrl": "يجب أن تستخدم روابط الاشتراكات بروتوكول HTTPS.",
+  "errorSubscriptionFetchFailed": "تعذّر تنزيل الاشتراك."
+}

@@ -49,6 +49,7 @@ void main() {
                     'code',
                     SubscriptionFetchErrorCode.invalidUrl,
                   )
+                  .having((e) => e.statusCode, 'statusCode', isNull)
                   .having(
                     (e) => e.toString(),
                     'toString',
@@ -91,7 +92,7 @@ void main() {
       expect(requests.single.followRedirects, isFalse);
       expect(
         requests.single.headers.value(HttpHeaders.userAgentHeader),
-        'v2rayN/7.25.6 ELARABY-VPN/0.1.0',
+        'v2rayN/7.25.6',
       );
       expect(
         requests.single.headers.value(HttpHeaders.acceptHeader),
@@ -218,6 +219,7 @@ void main() {
                 'code',
                 SubscriptionFetchErrorCode.invalidUrl,
               )
+              .having((e) => e.statusCode, 'statusCode', isNull)
               .having(
                 (e) => e.toString(),
                 'toString',
@@ -227,41 +229,39 @@ void main() {
       );
     });
 
-    test(
-      'rejects redirect chains exceeding maxRedirects with fetchFailed',
-      () async {
-        var hops = 0;
-        final fetcher = SubscriptionFetcher(
-          maxRedirects: 2,
-          httpClientFactory: () => _FakeHttpClient((Uri uri) async {
-            hops++;
-            return _FakeHttpClientRequest(
-              onClose: () async => _FakeHttpClientResponse.empty(
-                statusCode: HttpStatus.temporaryRedirect,
-                headers: <String, String>{
-                  HttpHeaders.locationHeader:
-                      'https://sub.example.com/hop/$hops',
-                },
-              ),
-            );
-          }),
-        );
-
-        await expectLater(
-          () => fetcher.fetch('https://sub.example.com/hop/0'),
-          throwsA(
-            isA<SubscriptionFetchException>().having(
-              (e) => e.code,
-              'code',
-              SubscriptionFetchErrorCode.fetchFailed,
+    test('rejects redirect chains exceeding maxRedirects with fetchFailed and null statusCode', () async {
+      var hops = 0;
+      final fetcher = SubscriptionFetcher(
+        maxRedirects: 2,
+        httpClientFactory: () => _FakeHttpClient((Uri uri) async {
+          hops++;
+          return _FakeHttpClientRequest(
+            onClose: () async => _FakeHttpClientResponse.empty(
+              statusCode: HttpStatus.temporaryRedirect,
+              headers: <String, String>{
+                HttpHeaders.locationHeader: 'https://sub.example.com/hop/$hops',
+              },
             ),
-          ),
-        );
-        expect(hops, 3);
-      },
-    );
+          );
+        }),
+      );
 
-    test('rejects non-2xx HTTP responses with fetchFailed', () async {
+      await expectLater(
+        () => fetcher.fetch('https://sub.example.com/hop/0'),
+        throwsA(
+          isA<SubscriptionFetchException>()
+              .having(
+                (e) => e.code,
+                'code',
+                SubscriptionFetchErrorCode.fetchFailed,
+              )
+              .having((e) => e.statusCode, 'statusCode', isNull),
+        ),
+      );
+      expect(hops, 3);
+    });
+
+    test('rejects non-2xx HTTP responses with fetchFailed and preserves statusCode without leakage', () async {
       for (final status in const <int>[
         HttpStatus.unauthorized,
         HttpStatus.notFound,
@@ -272,20 +272,27 @@ void main() {
             return _FakeHttpClientRequest(
               onClose: () async => _FakeHttpClientResponse.text(
                 statusCode: status,
-                body: 'error body',
+                body: 'secret-error-body',
               ),
             );
           }),
         );
 
         await expectLater(
-          () => fetcher.fetch('https://sub.example.com/sub'),
+          () => fetcher.fetch('https://sub.example.com/secret-path'),
           throwsA(
-            isA<SubscriptionFetchException>().having(
-              (e) => e.code,
-              'code',
-              SubscriptionFetchErrorCode.fetchFailed,
-            ),
+            isA<SubscriptionFetchException>()
+                .having(
+                  (e) => e.code,
+                  'code',
+                  SubscriptionFetchErrorCode.fetchFailed,
+                )
+                .having((e) => e.statusCode, 'statusCode', status)
+                .having(
+                  (e) => e.toString(),
+                  'toString',
+                  'SubscriptionFetchException(fetchFailed, $status)',
+                ),
           ),
         );
       }
@@ -310,11 +317,13 @@ void main() {
         await expectLater(
           () => fetcher.fetch('https://sub.example.com/large'),
           throwsA(
-            isA<SubscriptionFetchException>().having(
-              (e) => e.code,
-              'code',
-              SubscriptionFetchErrorCode.responseTooLarge,
-            ),
+            isA<SubscriptionFetchException>()
+                .having(
+                  (e) => e.code,
+                  'code',
+                  SubscriptionFetchErrorCode.responseTooLarge,
+                )
+                .having((e) => e.statusCode, 'statusCode', isNull),
           ),
         );
       },
@@ -342,17 +351,19 @@ void main() {
         await expectLater(
           () => fetcher.fetch('https://sub.example.com/chunked-large'),
           throwsA(
-            isA<SubscriptionFetchException>().having(
-              (e) => e.code,
-              'code',
-              SubscriptionFetchErrorCode.responseTooLarge,
-            ),
+            isA<SubscriptionFetchException>()
+                .having(
+                  (e) => e.code,
+                  'code',
+                  SubscriptionFetchErrorCode.responseTooLarge,
+                )
+                .having((e) => e.statusCode, 'statusCode', isNull),
           ),
         );
       },
     );
 
-    test('enforces timeout and maps stalled stream to fetchFailed', () async {
+    test('enforces timeout and maps stalled stream to fetchFailed with null statusCode', () async {
       final controller = StreamController<List<int>>();
       addTearDown(controller.close);
 
@@ -372,48 +383,47 @@ void main() {
       await expectLater(
         () => fetcher.fetch('https://sub.example.com/slow'),
         throwsA(
-          isA<SubscriptionFetchException>().having(
-            (e) => e.code,
-            'code',
-            SubscriptionFetchErrorCode.fetchFailed,
-          ),
+          isA<SubscriptionFetchException>()
+              .having(
+                (e) => e.code,
+                'code',
+                SubscriptionFetchErrorCode.fetchFailed,
+              )
+              .having((e) => e.statusCode, 'statusCode', isNull),
         ),
       );
     });
 
-    test(
-      'masks underlying socket errors without leaking URL or host details',
-      () async {
-        final fetcher = SubscriptionFetcher(
-          httpClientFactory: () => _FakeHttpClient((Uri uri) async {
-            throw const SocketException(
-              'Failed host lookup: private-secret-host.example.com',
-            );
-          }),
-        );
+    test('masks underlying socket errors without leaking URL or host details and keeps null statusCode', () async {
+      final fetcher = SubscriptionFetcher(
+        httpClientFactory: () => _FakeHttpClient((Uri uri) async {
+          throw const SocketException(
+            'Failed host lookup: private-secret-host.example.com',
+          );
+        }),
+      );
 
-        await expectLater(
-          () =>
-              fetcher.fetch('https://private-secret-host.example.com/token123'),
-          throwsA(
-            isA<SubscriptionFetchException>()
-                .having(
-                  (e) => e.code,
-                  'code',
-                  SubscriptionFetchErrorCode.fetchFailed,
-                )
-                .having(
-                  (e) => e.toString(),
-                  'toString',
-                  allOf(
-                    isNot(contains('private-secret-host')),
-                    isNot(contains('token123')),
-                  ),
+      await expectLater(
+        () => fetcher.fetch('https://private-secret-host.example.com/token123'),
+        throwsA(
+          isA<SubscriptionFetchException>()
+              .having(
+                (e) => e.code,
+                'code',
+                SubscriptionFetchErrorCode.fetchFailed,
+              )
+              .having((e) => e.statusCode, 'statusCode', isNull)
+              .having(
+                (e) => e.toString(),
+                'toString',
+                allOf(
+                  isNot(contains('private-secret-host')),
+                  isNot(contains('token123')),
                 ),
-          ),
-        );
-      },
-    );
+              ),
+        ),
+      );
+    });
   });
 }
 

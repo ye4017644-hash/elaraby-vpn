@@ -6,12 +6,18 @@ import 'dart:typed_data';
 enum SubscriptionFetchErrorCode { invalidUrl, responseTooLarge, fetchFailed }
 
 class SubscriptionFetchException implements Exception {
-  const SubscriptionFetchException(this.code);
+  const SubscriptionFetchException(this.code, {this.statusCode});
 
   final SubscriptionFetchErrorCode code;
+  final int? statusCode;
 
   @override
-  String toString() => 'SubscriptionFetchException(${code.name})';
+  String toString() {
+    if (statusCode != null) {
+      return 'SubscriptionFetchException(${code.name}, $statusCode)';
+    }
+    return 'SubscriptionFetchException(${code.name})';
+  }
 }
 
 /// HTTPS-only subscription downloader with strict redirect, timeout, and size limits.
@@ -31,7 +37,7 @@ class SubscriptionFetcher {
   static const Duration defaultTimeout = Duration(seconds: 15);
   static const int defaultMaxBytes = 2 * 1024 * 1024;
   static const int defaultMaxRedirects = 5;
-  static const String defaultUserAgent = 'v2rayN/7.25.6 ELARABY-VPN/0.1.0';
+  static const String defaultUserAgent = 'v2rayN/7.25.6';
   static const String defaultAcceptHeader = 'text/plain, */*';
 
   final Duration timeout;
@@ -100,8 +106,9 @@ class SubscriptionFetcher {
 
         if (response.statusCode < 200 || response.statusCode >= 300) {
           await response.listen((_) {}).cancel();
-          throw const SubscriptionFetchException(
+          throw SubscriptionFetchException(
             SubscriptionFetchErrorCode.fetchFailed,
+            statusCode: response.statusCode,
           );
         }
 

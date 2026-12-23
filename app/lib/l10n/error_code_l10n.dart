@@ -37,15 +37,21 @@ extension EngineErrorCodeL10n on AppLocalizations {
     return localizeEngineError(exception.code);
   }
 
-  String localizeFetchError(SubscriptionFetchErrorCode code) {
+  String localizeFetchError(
+    SubscriptionFetchErrorCode code, {
+    int? statusCode,
+  }) {
     return switch (code) {
       SubscriptionFetchErrorCode.invalidUrl => errorSubscriptionInvalidUrl,
       SubscriptionFetchErrorCode.responseTooLarge => errorInputTooLarge,
-      SubscriptionFetchErrorCode.fetchFailed => errorSubscriptionFetchFailed,
+      SubscriptionFetchErrorCode.fetchFailed =>
+        statusCode != null
+            ? '$errorSubscriptionFetchFailed \u2066(HTTP $statusCode)\u2069'
+            : errorSubscriptionFetchFailed,
     };
   }
 
   String localizeFetchException(SubscriptionFetchException exception) {
-    return localizeFetchError(exception.code);
+    return localizeFetchError(exception.code, statusCode: exception.statusCode);
   }
 }

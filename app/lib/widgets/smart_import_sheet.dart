@@ -90,7 +90,7 @@ class _SmartImportSheetState extends State<SmartImportSheet> {
   bool _isImporting = false;
   bool _clipboardWasEmpty = false;
   EngineErrorCode? _submitEngineError;
-  SubscriptionFetchErrorCode? _submitFetchError;
+  SubscriptionFetchException? _submitFetchException;
 
   @override
   void dispose() {
@@ -112,7 +112,7 @@ class _SmartImportSheetState extends State<SmartImportSheet> {
       _preview = widget.controller.inspectImportInput(value);
       _clipboardWasEmpty = false;
       _submitEngineError = null;
-      _submitFetchError = null;
+      _submitFetchException = null;
     });
   }
 
@@ -143,7 +143,7 @@ class _SmartImportSheetState extends State<SmartImportSheet> {
       setState(() {
         _clipboardWasEmpty = true;
         _submitEngineError = null;
-        _submitFetchError = null;
+        _submitFetchException = null;
       });
       return;
     }
@@ -172,7 +172,7 @@ class _SmartImportSheetState extends State<SmartImportSheet> {
       _isImporting = true;
       _clipboardWasEmpty = false;
       _submitEngineError = null;
-      _submitFetchError = null;
+      _submitFetchException = null;
     });
 
     try {
@@ -199,7 +199,7 @@ class _SmartImportSheetState extends State<SmartImportSheet> {
     } on SubscriptionFetchException catch (e) {
       if (!mounted) return;
       setState(() {
-        _submitFetchError = e.code;
+        _submitFetchException = e;
       });
     } on EngineException catch (e) {
       if (!mounted) return;
@@ -221,8 +221,8 @@ class _SmartImportSheetState extends State<SmartImportSheet> {
   }
 
   String? _resolveErrorText(AppLocalizations l10n) {
-    if (_submitFetchError != null) {
-      return l10n.localizeFetchError(_submitFetchError!);
+    if (_submitFetchException != null) {
+      return l10n.localizeFetchException(_submitFetchException!);
     }
     if (_submitEngineError != null) {
       return l10n.localizeEngineError(_submitEngineError!);
@@ -463,11 +463,7 @@ class _SubscriptionPreviewCard extends StatelessWidget {
           children: <Widget>[
             Row(
               children: <Widget>[
-                Icon(
-                  Icons.link,
-                  size: 18,
-                  color: colorScheme.primary,
-                ),
+                Icon(Icons.link, size: 18, color: colorScheme.primary),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -492,10 +488,7 @@ class _SubscriptionPreviewCard extends StatelessWidget {
 }
 
 class _PreviewMetaRow extends StatelessWidget {
-  const _PreviewMetaRow({
-    required this.label,
-    required this.technicalValue,
-  });
+  const _PreviewMetaRow({required this.label, required this.technicalValue});
 
   final String label;
   final String technicalValue;

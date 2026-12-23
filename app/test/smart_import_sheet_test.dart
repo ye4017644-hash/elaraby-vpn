@@ -63,10 +63,7 @@ void main() {
     return controller;
   }
 
-  Widget wrapSheet({
-    required Locale locale,
-    required Widget child,
-  }) {
+  Widget wrapSheet({required Locale locale, required Widget child}) {
     return MaterialApp(
       locale: locale,
       supportedLocales: AppLocalizations.supportedLocales,
@@ -110,10 +107,7 @@ void main() {
         expect(find.text('NL-Reality'), findsOneWidget);
         expect(find.text('VLESS'), findsOneWidget);
         expect(find.text('vless.example.com:443'), findsOneWidget);
-        expect(
-          find.byKey(SmartImportSheet.hysteria2WarningKey),
-          findsNothing,
-        );
+        expect(find.byKey(SmartImportSheet.hysteria2WarningKey), findsNothing);
         expect(
           find.byKey(SmartImportSheet.subscriptionNameFieldKey),
           findsNothing,
@@ -241,10 +235,14 @@ void main() {
           find.ancestor(of: hostFinder, matching: find.byType(LtrText)),
           findsOneWidget,
         );
-        expect(Directionality.of(tester.element(hostFinder)), TextDirection.ltr);
+        expect(
+          Directionality.of(tester.element(hostFinder)),
+          TextDirection.ltr,
+        );
 
-        final nameFieldFinder =
-            find.byKey(SmartImportSheet.subscriptionNameFieldKey);
+        final nameFieldFinder = find.byKey(
+          SmartImportSheet.subscriptionNameFieldKey,
+        );
         expect(nameFieldFinder, findsOneWidget);
         await tester.enterText(nameFieldFinder, 'Work Sub');
         await tester.pump();
@@ -291,10 +289,7 @@ void main() {
         expect(errorBannerFinder, findsOneWidget);
 
         final errorTextWidget = tester.widget<Text>(
-          find.descendant(
-            of: errorBannerFinder,
-            matching: find.byType(Text),
-          ),
+          find.descendant(of: errorBannerFinder, matching: find.byType(Text)),
         );
         expect(errorTextWidget.data, l10n.errorSubscriptionInvalidUrl);
         expect(errorTextWidget.data, isNot(contains('insecure-secret-host')));
@@ -395,14 +390,72 @@ void main() {
         expect(errorBannerFinder, findsOneWidget);
 
         final errorTextWidget = tester.widget<Text>(
-          find.descendant(
-            of: errorBannerFinder,
-            matching: find.byType(Text),
-          ),
+          find.descendant(of: errorBannerFinder, matching: find.byType(Text)),
         );
         expect(errorTextWidget.data, l10n.errorSubscriptionFetchFailed);
         expect(errorTextWidget.data, isNot(contains('private-sub')));
         expect(errorTextWidget.data, isNot(contains('secret-token')));
+      },
+    );
+
+    testWidgets(
+      'Failed subscription fetch with HTTP status code renders LTR status without leaking URL or exception details',
+      (WidgetTester tester) async {
+        final controller = buildController(
+          throwOnSubscriptionImport: const SubscriptionFetchException(
+            SubscriptionFetchErrorCode.fetchFailed,
+            statusCode: 403,
+          ),
+        );
+
+        var callbackCalled = false;
+
+        await tester.pumpWidget(
+          wrapSheet(
+            locale: const Locale('ar'),
+            child: SmartImportSheet(
+              controller: controller,
+              onImported: (_) => callbackCalled = true,
+            ),
+          ),
+        );
+
+        final sheetElement = tester.element(find.byType(SmartImportSheet));
+        expect(Directionality.of(sheetElement), TextDirection.rtl);
+
+        await tester.enterText(
+          find.byKey(SmartImportSheet.inputFieldKey),
+          'https://private-sub.example.com/secret-token',
+        );
+        await tester.pump();
+
+        final submitFinder = find.byKey(SmartImportSheet.submitButtonKey);
+        await tester.ensureVisible(submitFinder);
+        await tester.pump();
+        await tester.tap(submitFinder);
+        await tester.pump();
+        await tester.pump();
+
+        final l10n = AppLocalizations.of(sheetElement)!;
+
+        expect(callbackCalled, isFalse);
+
+        final errorBannerFinder = find.byKey(SmartImportSheet.errorBannerKey);
+        expect(errorBannerFinder, findsOneWidget);
+
+        final errorTextWidget = tester.widget<Text>(
+          find.descendant(of: errorBannerFinder, matching: find.byType(Text)),
+        );
+        expect(
+          errorTextWidget.data,
+          '${l10n.errorSubscriptionFetchFailed} \u2066(HTTP 403)\u2069',
+        );
+        expect(errorTextWidget.data, isNot(contains('private-sub')));
+        expect(errorTextWidget.data, isNot(contains('secret-token')));
+        expect(
+          errorTextWidget.data,
+          isNot(contains('SubscriptionFetchException')),
+        );
       },
     );
   });

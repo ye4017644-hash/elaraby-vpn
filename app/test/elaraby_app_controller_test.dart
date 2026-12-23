@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:elaraby_app/core/android_storage_paths.dart';
+import 'package:elaraby_app/core/app_device_id_store.dart';
 import 'package:elaraby_app/core/app_theme_store.dart';
 import 'package:elaraby_app/core/elaraby_app_controller.dart';
 import 'package:elaraby_app/core/subscription_fetcher.dart';
@@ -75,9 +76,15 @@ void main() {
       wrappedKeyStore: AtomicFileStore(paths.wrappedKeyFilePath),
       keyWrapper: _FakeKeyWrapper(),
     );
+    final vaultStore = AtomicFileStore(paths.vaultFilePath);
     final vaultRepository = EncryptedVaultRepository(
-      vaultStore: AtomicFileStore(paths.vaultFilePath),
+      vaultStore: vaultStore,
       keyManager: keyManager,
+    );
+    final deviceIdStore = AppDeviceIdStore(
+      store: AtomicFileStore(paths.deviceIdFilePath),
+      keyManager: keyManager,
+      hasExistingVault: vaultStore.exists,
     );
     final localeStore = AppLocaleStore(
       store: AtomicFileStore(paths.localeFilePath),
@@ -93,6 +100,7 @@ void main() {
 
     final controller = ElarabyAppController(
       vaultRepository: vaultRepository,
+      deviceIdStore: deviceIdStore,
       localeStore: localeStore,
       themeStore: themeStore,
       connectionController: connectionController,
@@ -105,7 +113,7 @@ void main() {
   }
 
   group('AppStoragePaths & AppThemeStore', () {
-    test('builds expected storage file names including locale.json', () {
+    test('builds expected storage file names including locale.json and device_id.enc', () {
       final dir = createTempDir();
       final paths = AppStoragePaths.fromBaseDir(
         '${dir.path}${Platform.pathSeparator}',
@@ -115,6 +123,7 @@ void main() {
       expect(paths.wrappedKeyFilePath, endsWith('vault.key'));
       expect(paths.localeFilePath, endsWith('locale.json'));
       expect(paths.themeFilePath, endsWith('theme.txt'));
+      expect(paths.deviceIdFilePath, endsWith('device_id.enc'));
     });
 
     test('AppThemeStore defaults to system, persists values, and tolerates corrupt bytes', () async {
@@ -215,12 +224,92 @@ void main() {
     });
   });
 
+  group('ElarabyAppController - Device ID Consent & Fail-Closed Init', () {
+    test('defaults sendDeviceIdWithSubscriptions to false, sends x-hwid only when enabled, persists across reloads, and rotates on reset', () async {
+      final dir = createTempDir();
+      final fetcher1 = _FakeSubscriptionFetcher(
+        onFetch: (String url, String? deviceId) async => '$vlessUri\n',
+      );
+      final harness1 = buildHarness(dir: dir, subscriptionFetcher: fetcher1);
+      await harness1.controller.initialize();
+
+      expect(harness1.controller.isDeviceIdAvailable, isTrue);
+      expect(harness1.controller.sendDeviceIdWithSubscriptions, isFalse);
+
+      // Opt-in disabled by default -> no x-hwid sent.
+      final imported = await harness1.controller.importSubscriptionUrl(
+        'https://sub.example.com/list',
+      );
+      expect(fetcher1.capturedDeviceIds, <String?>[null]);
+
+      // Enable opt-in -> sends 32-char hex x-hwid.
+      await harness1.controller.setSendDeviceIdWithSubscriptions(true);
+      expect(harness1.controller.sendDeviceIdWithSubscriptions, isTrue);
+
+      await harness1.controller.refreshSubscription(imported.subscription.id);
+      expect(fetcher1.capturedDeviceIds, hasLength(2));
+      final firstId = fetcher1.capturedDeviceIds.last;
+      expect(firstId, isNotNull);
+      expect(RegExp(r'^[0-9a-f]{32}$').hasMatch(firstId!), isTrue);
+
+      // Reload controller -> preserves opt-in flag and exact same device ID.
+      final fetcher2 = _FakeSubscriptionFetcher(
+        onFetch: (String url, String? deviceId) async => '$vlessUri\n',
+      );
+      final harness2 = buildHarness(dir: dir, subscriptionFetcher: fetcher2);
+      await harness2.controller.initialize();
+
+      expect(harness2.controller.isDeviceIdAvailable, isTrue);
+      expect(harness2.controller.sendDeviceIdWithSubscriptions, isTrue);
+
+      await harness2.controller.refreshSubscription(imported.subscription.id);
+      expect(fetcher2.capturedDeviceIds, <String?>[firstId]);
+
+      // Reset device ID -> generates new 32-char hex ID and preserves opt-in true.
+      await harness2.controller.resetDeviceId();
+      expect(harness2.controller.sendDeviceIdWithSubscriptions, isTrue);
+
+      await harness2.controller.refreshSubscription(imported.subscription.id);
+      final rotatedId = fetcher2.capturedDeviceIds.last;
+      expect(rotatedId, isNotNull);
+      expect(RegExp(r'^[0-9a-f]{32}$').hasMatch(rotatedId!), isTrue);
+      expect(rotatedId, isNot(firstId));
+
+      // Disable opt-in -> stops sending x-hwid.
+      await harness2.controller.setSendDeviceIdWithSubscriptions(false);
+      expect(harness2.controller.sendDeviceIdWithSubscriptions, isFalse);
+
+      await harness2.controller.refreshSubscription(imported.subscription.id);
+      expect(fetcher2.capturedDeviceIds.last, isNull);
+    });
+
+    test('initialize loads vault first and does not create vault.key or device_id.enc when vault.enc exists without wrapped key', () async {
+      final dir = createTempDir();
+      final paths = AppStoragePaths.fromBaseDir(dir.path);
+      final vaultFile = File(paths.vaultFilePath);
+      await vaultFile.parent.create(recursive: true);
+      await vaultFile.writeAsBytes(utf8.encode('existing-encrypted-vault'));
+
+      final harness = buildHarness(dir: dir);
+      await harness.controller.initialize();
+
+      expect(
+        harness.controller.lastEngineError,
+        EngineErrorCode.invalidStorageKey,
+      );
+      expect(harness.controller.isDeviceIdAvailable, isFalse);
+      expect(harness.controller.sendDeviceIdWithSubscriptions, isFalse);
+      expect(await File(paths.wrappedKeyFilePath).exists(), isFalse);
+      expect(await File(paths.deviceIdFilePath).exists(), isFalse);
+    });
+  });
+
   group('ElarabyAppController - Subscriptions, Cascade Delete & Runtime Wiring', () {
     test('imports, refreshes, and cascade-deletes subscription and all its profiles', () async {
       final dir = createTempDir();
       var payload = '$vlessUri\n$trojanUri\n';
       final fetcher = _FakeSubscriptionFetcher(
-        onFetch: (String url) async => payload,
+        onFetch: (String url, String? deviceId) async => payload,
       );
       var tick = 0;
       final harness = buildHarness(
@@ -286,7 +375,7 @@ void main() {
     test('rejects dummy-only subscription import with emptySubscription without creating records or changing active profile', () async {
       final dir = createTempDir();
       final fetcher = _FakeSubscriptionFetcher(
-        onFetch: (String url) async =>
+        onFetch: (String url, String? deviceId) async =>
             '$dummyZeroUri\n$dummyLoopbackV4Uri\n$dummyIpv6AnyUri\n$dummyIpv6LoopbackUri\n$dummyLocalhostDotUri\n',
       );
       final harness = buildHarness(dir: dir, subscriptionFetcher: fetcher);
@@ -325,7 +414,7 @@ void main() {
       final dir = createTempDir();
       var payload = '$vlessUri\n$trojanUri\n';
       final fetcher = _FakeSubscriptionFetcher(
-        onFetch: (String url) async => payload,
+        onFetch: (String url, String? deviceId) async => payload,
       );
       var currentTime = DateTime.utc(2026, 12, 22, 12, 0, 0);
       final harness = buildHarness(
@@ -390,7 +479,7 @@ void main() {
       var payload =
           '$dummyZeroUri\n$vlessUri\n$dummyLoopbackV4Uri\n$lanProfileUri\n$dummyIpv6AnyUri\n';
       final fetcher = _FakeSubscriptionFetcher(
-        onFetch: (String url) async => payload,
+        onFetch: (String url, String? deviceId) async => payload,
       );
       var tick = 0;
       final harness = buildHarness(
@@ -470,7 +559,7 @@ void main() {
       () async {
         final dir = createTempDir();
         final fetcher = _FakeSubscriptionFetcher(
-          onFetch: (String url) async {
+          onFetch: (String url, String? deviceId) async {
             throw const SubscriptionFetchException(
               SubscriptionFetchErrorCode.fetchFailed,
             );
@@ -503,16 +592,18 @@ void main() {
 class _FakeSubscriptionFetcher extends SubscriptionFetcher {
   _FakeSubscriptionFetcher({this.onFetch});
 
-  final Future<String> Function(String rawUrl)? onFetch;
+  final Future<String> Function(String rawUrl, String? deviceId)? onFetch;
+  final List<String?> capturedDeviceIds = <String?>[];
 
   @override
-  Future<String> fetch(String rawUrl) async {
+  Future<String> fetch(String rawUrl, {String? deviceId}) async {
     SubscriptionFetcher.validateUrl(rawUrl);
+    capturedDeviceIds.add(deviceId);
     final handler = onFetch;
     if (handler == null) {
       return '';
     }
-    return handler(rawUrl);
+    return handler(rawUrl, deviceId);
   }
 }
 

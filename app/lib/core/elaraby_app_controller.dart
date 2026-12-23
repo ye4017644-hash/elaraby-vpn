@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'android_keystore_key_wrapper.dart';
 import 'android_storage_paths.dart';
 import 'android_vpn_runtime.dart';
+import 'app_device_id_store.dart';
 import 'app_theme_store.dart';
 import 'subscription_fetcher.dart';
 
@@ -49,26 +50,31 @@ class SubscriptionImportResult {
   final bool hasHysteria2Profiles;
 }
 
-/// Coordinates encrypted vault persistence, subscription fetching/parsing,
-/// locale/theme preferences, and real VPN runtime state.
+/// Coordinates encrypted vault persistence, app-scoped device ID consent,
+/// subscription fetching/parsing, locale/theme preferences, and real VPN
+/// runtime state.
 ///
 /// Invariants:
 /// - Zero logging and zero raw exception/secret exposure.
 /// - No fabricated connection states; mirrors [ConnectionController.stateStream].
 /// - Cascade subscription deletion delegates directly to
 ///   [EncryptedVaultRepository.deleteSubscription].
+/// - Vault loading always runs before [AppDeviceIdStore.load]; if vault loading
+///   fails, device ID initialization is skipped and never generates a new DEK.
 class ElarabyAppController extends ChangeNotifier {
   ElarabyAppController({
     required EncryptedVaultRepository vaultRepository,
     required AppLocaleStore localeStore,
     required AppThemeStore themeStore,
     required ConnectionController connectionController,
+    AppDeviceIdStore? deviceIdStore,
     SubscriptionFetcher subscriptionFetcher = const SubscriptionFetcher(),
     UriParser? uriParser,
     SubscriptionParser? subscriptionParser,
     DateTime Function()? clock,
     bool ownsConnectionController = true,
   }) : _vaultRepository = vaultRepository,
+       _deviceIdStore = deviceIdStore,
        _localeStore = localeStore,
        _themeStore = themeStore,
        _connectionController = connectionController,
@@ -91,6 +97,7 @@ class ElarabyAppController extends ChangeNotifier {
   };
 
   final EncryptedVaultRepository _vaultRepository;
+  final AppDeviceIdStore? _deviceIdStore;
   final AppLocaleStore _localeStore;
   final AppThemeStore _themeStore;
   final ConnectionController _connectionController;
@@ -104,6 +111,7 @@ class ElarabyAppController extends ChangeNotifier {
   StreamSubscription<EngineConnectionState>? _connectionSubscription;
 
   VaultSnapshot _vault = VaultSnapshot.empty();
+  AppDeviceIdState? _deviceIdState;
   EngineConnectionState _connectionState;
   Locale? _locale;
   ThemeMode _themeMode = ThemeMode.system;
@@ -115,7 +123,8 @@ class ElarabyAppController extends ChangeNotifier {
   SubscriptionFetchErrorCode? _lastFetchError;
 
   /// Creates an [ElarabyAppController] wired to Android private storage,
-  /// Android Keystore key wrapping, and the native Xray Android runtime.
+  /// Android Keystore key wrapping, encrypted device ID storage, and the
+  /// native Xray Android runtime.
   static Future<ElarabyAppController> createDefault({
     AndroidStoragePathResolver pathResolver =
         const AndroidStoragePathResolver(),
@@ -126,9 +135,15 @@ class ElarabyAppController extends ChangeNotifier {
       wrappedKeyStore: AtomicFileStore(paths.wrappedKeyFilePath),
       keyWrapper: AndroidKeystoreKeyWrapper(),
     );
+    final vaultStore = AtomicFileStore(paths.vaultFilePath);
     final vaultRepository = EncryptedVaultRepository(
-      vaultStore: AtomicFileStore(paths.vaultFilePath),
+      vaultStore: vaultStore,
       keyManager: keyManager,
+    );
+    final deviceIdStore = AppDeviceIdStore(
+      store: AtomicFileStore(paths.deviceIdFilePath),
+      keyManager: keyManager,
+      hasExistingVault: vaultStore.exists,
     );
     final localeStore = AppLocaleStore(
       store: AtomicFileStore(paths.localeFilePath),
@@ -143,6 +158,7 @@ class ElarabyAppController extends ChangeNotifier {
 
     return ElarabyAppController(
       vaultRepository: vaultRepository,
+      deviceIdStore: deviceIdStore,
       localeStore: localeStore,
       themeStore: themeStore,
       connectionController: connectionController,
@@ -194,6 +210,12 @@ class ElarabyAppController extends ChangeNotifier {
         _connectionState.status == EngineConnectionStatus.disconnecting;
   }
 
+  bool get sendDeviceIdWithSubscriptions =>
+      _deviceIdState?.sendWithSubscriptions ?? false;
+
+  bool get isDeviceIdAvailable =>
+      _deviceIdStore != null && _deviceIdState != null;
+
   Locale? get locale => _locale;
   ThemeMode get themeMode => _themeMode;
   bool get isInitialized => _isInitialized;
@@ -201,8 +223,9 @@ class ElarabyAppController extends ChangeNotifier {
   EngineErrorCode? get lastEngineError => _lastEngineError;
   SubscriptionFetchErrorCode? get lastFetchError => _lastFetchError;
 
-  /// Loads encrypted vault state, locale, and theme mode, and subscribes to
-  /// real VPN runtime state updates.
+  /// Loads locale/theme preferences, the encrypted vault first, and then the
+  /// encrypted app-scoped device ID store, and subscribes to real VPN runtime
+  /// state updates.
   Future<void> initialize() async {
     if (_isInitialized || _disposed) return;
 
@@ -232,15 +255,31 @@ class ElarabyAppController extends ChangeNotifier {
 
       _themeMode = await _themeStore.loadThemeMode();
 
+      var vaultLoadedSuccessfully = false;
       try {
         _vault = await _vaultRepository.load();
         _lastEngineError = null;
+        vaultLoadedSuccessfully = true;
       } on EngineException catch (e) {
         _vault = VaultSnapshot.empty();
         _lastEngineError = e.code;
       } catch (_) {
         _vault = VaultSnapshot.empty();
         _lastEngineError = EngineErrorCode.storageReadFailed;
+      }
+
+      if (vaultLoadedSuccessfully && _deviceIdStore != null) {
+        try {
+          _deviceIdState = await _deviceIdStore!.load();
+        } on EngineException catch (e) {
+          _deviceIdState = null;
+          _lastEngineError = e.code;
+        } catch (_) {
+          _deviceIdState = null;
+          _lastEngineError = EngineErrorCode.storageReadFailed;
+        }
+      } else {
+        _deviceIdState = null;
       }
 
       _connectionState = _connectionController.currentState;
@@ -326,6 +365,9 @@ class ElarabyAppController extends ChangeNotifier {
   /// Downloads an HTTPS subscription, parses its profiles, filters out
   /// unroutable placeholder hosts, and persists the valid profiles into the
   /// encrypted vault.
+  ///
+  /// Sends the encrypted app-scoped `x-hwid` header only when the user has
+  /// explicitly enabled [sendDeviceIdWithSubscriptions].
   Future<SubscriptionImportResult> importSubscriptionUrl(
     String rawUrl, {
     String? name,
@@ -335,7 +377,13 @@ class ElarabyAppController extends ChangeNotifier {
     try {
       final uri = SubscriptionFetcher.validateUrl(rawUrl);
       final normalizedUrl = uri.toString();
-      final rawPayload = await _subscriptionFetcher.fetch(normalizedUrl);
+      final deviceIdToSend = (_deviceIdState?.sendWithSubscriptions ?? false)
+          ? _deviceIdState?.deviceId
+          : null;
+      final rawPayload = await _subscriptionFetcher.fetch(
+        normalizedUrl,
+        deviceId: deviceIdToSend,
+      );
 
       final existing = _findSubscriptionByUrl(normalizedUrl);
       final subscriptionId = existing?.id ?? _generateSubscriptionId();
@@ -489,6 +537,54 @@ class ElarabyAppController extends ChangeNotifier {
       _lastEngineError = e.code;
       _notifySafe();
       rethrow;
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  /// Persists the explicit opt-in consent flag for sending the app-scoped
+  /// `x-hwid` header with subscription requests.
+  Future<void> setSendDeviceIdWithSubscriptions(bool enabled) async {
+    final store = _deviceIdStore;
+    if (store == null) return;
+
+    _clearErrorsInternal();
+    _setBusy(true);
+    try {
+      _deviceIdState = await store.setSendWithSubscriptions(enabled);
+      _notifySafe();
+    } on EngineException catch (e) {
+      _lastEngineError = e.code;
+      _notifySafe();
+      rethrow;
+    } catch (_) {
+      _lastEngineError = EngineErrorCode.storageWriteFailed;
+      _notifySafe();
+      throw const EngineException(EngineErrorCode.storageWriteFailed);
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  /// Generates and persists a new random app-scoped device identifier while
+  /// preserving the current opt-in consent flag.
+  Future<void> resetDeviceId() async {
+    final store = _deviceIdStore;
+    if (store == null) return;
+
+    _clearErrorsInternal();
+    _setBusy(true);
+    try {
+      _deviceIdState = await store.resetDeviceId();
+      _notifySafe();
+    } on EngineException catch (e) {
+      _lastEngineError = e.code;
+      _notifySafe();
+      rethrow;
+    } catch (_) {
+      _lastEngineError = EngineErrorCode.storageWriteFailed;
+      _notifySafe();
+      throw const EngineException(EngineErrorCode.storageWriteFailed);
     } finally {
       _setBusy(false);
     }

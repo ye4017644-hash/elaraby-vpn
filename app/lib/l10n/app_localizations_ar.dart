@@ -256,6 +256,33 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsLicensesViewAll => 'عرض الإشعارات';
 
   @override
+  String get settingsDeviceIdTitle => 'معرّف الجهاز للاشتراكات';
+
+  @override
+  String get settingsDeviceIdToggleTitle =>
+      'إرسال معرّف الجهاز الخاص بالتطبيق مع الاشتراكات';
+
+  @override
+  String get settingsDeviceIdToggleSubtitle =>
+      'ينشئ معرّفاً عشوائياً مشفّراً يُحفظ داخل هذا التطبيق فقط ويُرسل في ترويسة x-hwid عند تنزيل الاشتراكات. لا تُستخدم أي معرّفات للأجهزة أو النظام.';
+
+  @override
+  String get settingsDeviceIdResetButton => 'إعادة تعيين معرّف الجهاز';
+
+  @override
+  String get settingsDeviceIdResetTitle => 'إعادة تعيين معرّف الجهاز؟';
+
+  @override
+  String get settingsDeviceIdResetMessage =>
+      'سيؤدي هذا إلى استبدال المعرّف العشوائي الخاص بالتطبيق بمعرّف جديد. قد يحتسبه مزوّد الاشتراك كجهاز جديد ضمن حد الأجهزة المسموح به.';
+
+  @override
+  String get settingsDeviceIdResetConfirm => 'إعادة تعيين';
+
+  @override
+  String get settingsDeviceIdResetSuccess => 'تمت إعادة تعيين معرّف الجهاز.';
+
+  @override
   String get errorInvalidUri => 'صيغة الرابط غير صالحة.';
 
   @override

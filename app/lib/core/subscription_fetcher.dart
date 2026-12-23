@@ -5,26 +5,43 @@ import 'dart:typed_data';
 
 enum SubscriptionFetchErrorCode { invalidUrl, responseTooLarge, fetchFailed }
 
+/// High-level network stage where a subscription fetch failed.
+enum SubscriptionFetchStage { dns, tcp, tls, http }
+
 class SubscriptionFetchException implements Exception {
-  const SubscriptionFetchException(this.code, {this.statusCode});
+  const SubscriptionFetchException(this.code, {this.statusCode, this.stage});
 
   final SubscriptionFetchErrorCode code;
   final int? statusCode;
+  final SubscriptionFetchStage? stage;
 
   @override
   String toString() {
-    if (statusCode != null) {
-      return 'SubscriptionFetchException(${code.name}, $statusCode)';
+    final parts = <String>[code.name];
+    if (stage != null) {
+      parts.add(stage!.name);
     }
-    return 'SubscriptionFetchException(${code.name})';
+    if (statusCode != null) {
+      parts.add('$statusCode');
+    }
+    return 'SubscriptionFetchException(${parts.join(', ')})';
   }
 }
+
+typedef SubscriptionHostLookup = Future<List<InternetAddress>> Function(
+  String host,
+);
 
 /// HTTPS-only subscription downloader with strict redirect, timeout, and size limits.
 ///
 /// Security invariants:
 /// - Rejects non-HTTPS URLs and any HTTPS-to-HTTP redirect downgrade.
-/// - Never logs URLs, headers, response bodies, or raw socket exceptions.
+/// - Sends only the honest app User-Agent, Accept header, and optional `x-hwid`
+///   when explicitly opted in (never sends `x-device-model`, `x-ver-os`, or
+///   third-party impersonation headers).
+/// - Classifies transport failures (`dns` / `tcp` / `tls` / `http`) by running
+///   a bounded DNS lookup only after a transport error, never before a request.
+/// - Never logs URLs, headers, response bodies, or raw socket/TLS exceptions.
 class SubscriptionFetcher {
   const SubscriptionFetcher({
     this.timeout = defaultTimeout,
@@ -32,19 +49,24 @@ class SubscriptionFetcher {
     this.maxRedirects = defaultMaxRedirects,
     this.userAgent = defaultUserAgent,
     HttpClient Function()? httpClientFactory,
-  }) : _httpClientFactory = httpClientFactory;
+    SubscriptionHostLookup? hostLookup,
+  }) : _httpClientFactory = httpClientFactory,
+       _hostLookup = hostLookup;
 
   static const Duration defaultTimeout = Duration(seconds: 15);
+  static const Duration _maxDnsLookupTimeout = Duration(seconds: 3);
   static const int defaultMaxBytes = 2 * 1024 * 1024;
   static const int defaultMaxRedirects = 5;
-  static const String defaultUserAgent = 'v2rayN/7.25.6';
+  static const String defaultUserAgent = 'ELARABY-VPN/0.1.0';
   static const String defaultAcceptHeader = 'text/plain, */*';
+  static const String hwidHeader = 'x-hwid';
 
   final Duration timeout;
   final int maxBytes;
   final int maxRedirects;
   final String userAgent;
   final HttpClient Function()? _httpClientFactory;
+  final SubscriptionHostLookup? _hostLookup;
 
   /// Returns `true` when [rawUrl] is a valid HTTPS URL suitable for subscription fetch.
   static bool isValidHttpsUrl(String rawUrl) {
@@ -64,10 +86,19 @@ class SubscriptionFetcher {
   }
 
   /// Downloads the raw subscription payload from [rawUrl] over HTTPS.
-  Future<String> fetch(String rawUrl) async {
+  ///
+  /// When [deviceId] is provided and non-empty, sends it as `x-hwid` on the
+  /// initial request and every valid HTTPS redirect hop.
+  Future<String> fetch(String rawUrl, {String? deviceId}) async {
     var currentUri = validateUrl(rawUrl);
+    final normalizedDeviceId = deviceId?.trim();
+    final hasDeviceId =
+        normalizedDeviceId != null && normalizedDeviceId.isNotEmpty;
+
     final client = _httpClientFactory?.call() ?? HttpClient();
     client.connectionTimeout = timeout;
+
+    var headersReceived = false;
 
     try {
       for (
@@ -75,12 +106,18 @@ class SubscriptionFetcher {
         redirectCount <= maxRedirects;
         redirectCount++
       ) {
+        headersReceived = false;
+
         final request = await client.getUrl(currentUri).timeout(timeout);
         request.followRedirects = false;
         request.headers.set(HttpHeaders.userAgentHeader, userAgent);
         request.headers.set(HttpHeaders.acceptHeader, defaultAcceptHeader);
+        if (hasDeviceId) {
+          request.headers.set(hwidHeader, normalizedDeviceId);
+        }
 
         final response = await request.close().timeout(timeout);
+        headersReceived = true;
 
         if (_isRedirectStatus(response.statusCode)) {
           final location = response.headers.value(HttpHeaders.locationHeader);
@@ -109,6 +146,7 @@ class SubscriptionFetcher {
           throw SubscriptionFetchException(
             SubscriptionFetchErrorCode.fetchFailed,
             statusCode: response.statusCode,
+            stage: SubscriptionFetchStage.http,
           );
         }
 
@@ -137,12 +175,69 @@ class SubscriptionFetcher {
       );
     } on SubscriptionFetchException {
       rethrow;
+    } on TlsException {
+      throw const SubscriptionFetchException(
+        SubscriptionFetchErrorCode.fetchFailed,
+        stage: SubscriptionFetchStage.tls,
+      );
+    } on SocketException {
+      final stage = headersReceived
+          ? SubscriptionFetchStage.tcp
+          : await _classifyTransportFailure(currentUri);
+      throw SubscriptionFetchException(
+        SubscriptionFetchErrorCode.fetchFailed,
+        stage: stage,
+      );
+    } on TimeoutException {
+      final stage = headersReceived
+          ? SubscriptionFetchStage.tcp
+          : await _classifyTransportFailure(currentUri);
+      throw SubscriptionFetchException(
+        SubscriptionFetchErrorCode.fetchFailed,
+        stage: stage,
+      );
+    } on HttpException {
+      final stage = headersReceived
+          ? SubscriptionFetchStage.tcp
+          : await _classifyTransportFailure(currentUri);
+      throw SubscriptionFetchException(
+        SubscriptionFetchErrorCode.fetchFailed,
+        stage: stage,
+      );
     } catch (_) {
       throw const SubscriptionFetchException(
         SubscriptionFetchErrorCode.fetchFailed,
       );
     } finally {
       client.close(force: true);
+    }
+  }
+
+  Future<SubscriptionFetchStage> _classifyTransportFailure(Uri uri) async {
+    var host = uri.host.trim();
+    if (host.startsWith('[') && host.endsWith(']') && host.length >= 2) {
+      host = host.substring(1, host.length - 1);
+    }
+    if (host.isEmpty) {
+      return SubscriptionFetchStage.dns;
+    }
+    if (InternetAddress.tryParse(host) != null) {
+      return SubscriptionFetchStage.tcp;
+    }
+
+    final lookupTimeout = timeout < _maxDnsLookupTimeout
+        ? timeout
+        : _maxDnsLookupTimeout;
+    final lookup = _hostLookup ?? InternetAddress.lookup;
+
+    try {
+      final addresses = await lookup(host).timeout(lookupTimeout);
+      if (addresses.isEmpty) {
+        return SubscriptionFetchStage.dns;
+      }
+      return SubscriptionFetchStage.tcp;
+    } catch (_) {
+      return SubscriptionFetchStage.dns;
     }
   }
 

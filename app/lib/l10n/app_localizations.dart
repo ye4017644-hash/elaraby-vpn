@@ -499,6 +499,54 @@ abstract class AppLocalizations {
   /// **'View notices'**
   String get settingsLicensesViewAll;
 
+  /// No description provided for @settingsDeviceIdTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription device ID'**
+  String get settingsDeviceIdTitle;
+
+  /// No description provided for @settingsDeviceIdToggleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Send app device ID with subscriptions'**
+  String get settingsDeviceIdToggleTitle;
+
+  /// No description provided for @settingsDeviceIdToggleSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Generates a random encrypted ID stored only in this app and sends it as the x-hwid header when fetching subscriptions. No hardware or system IDs are used.'**
+  String get settingsDeviceIdToggleSubtitle;
+
+  /// No description provided for @settingsDeviceIdResetButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset device ID'**
+  String get settingsDeviceIdResetButton;
+
+  /// No description provided for @settingsDeviceIdResetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset device ID?'**
+  String get settingsDeviceIdResetTitle;
+
+  /// No description provided for @settingsDeviceIdResetMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This will replace the app\'s random device ID with a new one. Your subscription provider may count it as a new device toward your device limit.'**
+  String get settingsDeviceIdResetMessage;
+
+  /// No description provided for @settingsDeviceIdResetConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get settingsDeviceIdResetConfirm;
+
+  /// No description provided for @settingsDeviceIdResetSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Device ID reset.'**
+  String get settingsDeviceIdResetSuccess;
+
   /// No description provided for @errorInvalidUri.
   ///
   /// In en, this message translates to:

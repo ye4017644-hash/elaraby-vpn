@@ -7,6 +7,7 @@ import 'package:elaraby_app/core/subscription_fetcher.dart';
 import 'package:elaraby_app/l10n/app_localizations.dart';
 import 'package:elaraby_app/screens/elaraby_shell.dart';
 import 'package:elaraby_app/screens/home_screen.dart';
+import 'package:elaraby_app/screens/settings_screen.dart';
 import 'package:elaraby_app/theme/elaraby_theme.dart';
 import 'package:elaraby_app/widgets/ltr_text.dart';
 import 'package:elaraby_app/widgets/smart_import_sheet.dart';
@@ -78,10 +79,7 @@ void main() {
     return controller;
   }
 
-  Widget wrapWidget({
-    required Locale locale,
-    required Widget child,
-  }) {
+  Widget wrapWidget({required Locale locale, required Widget child}) {
     return MaterialApp(
       locale: locale,
       supportedLocales: AppLocalizations.supportedLocales,
@@ -173,57 +171,53 @@ void main() {
           lastEngineError: EngineErrorCode.runtimeStartFailed,
         );
         await tester.pump();
-        expect(
-          tester.widget<Text>(statusFinder).data,
-          l10n.homeStatusError,
-        );
+        expect(tester.widget<Text>(statusFinder).data, l10n.homeStatusError);
         expect(tester.widget<FilledButton>(buttonFinder).onPressed, isNotNull);
         expect(find.byKey(HomeScreen.errorBannerKey), findsOneWidget);
         expect(find.text(l10n.errorRuntimeStartFailed), findsOneWidget);
       },
     );
 
-    testWidgets(
-      'connect and disconnect taps invoke controller methods',
-      (WidgetTester tester) async {
-        final profile = makeProfile(
-          id: 'p1',
-          name: 'DE-Node',
-          protocol: VpnProtocol.trojan,
-          server: 'de.example.com',
-          port: 443,
-        );
-        final controller = buildController(
-          profiles: <Profile>[profile],
-          activeProfileId: profile.id,
-        );
+    testWidgets('connect and disconnect taps invoke controller methods', (
+      WidgetTester tester,
+    ) async {
+      final profile = makeProfile(
+        id: 'p1',
+        name: 'DE-Node',
+        protocol: VpnProtocol.trojan,
+        server: 'de.example.com',
+        port: 443,
+      );
+      final controller = buildController(
+        profiles: <Profile>[profile],
+        activeProfileId: profile.id,
+      );
 
-        await tester.pumpWidget(
-          wrapWidget(
-            locale: const Locale('en'),
-            child: HomeScreen(controller: controller),
-          ),
-        );
+      await tester.pumpWidget(
+        wrapWidget(
+          locale: const Locale('en'),
+          child: HomeScreen(controller: controller),
+        ),
+      );
 
-        final buttonFinder = find.byKey(HomeScreen.connectButtonKey);
+      final buttonFinder = find.byKey(HomeScreen.connectButtonKey);
 
-        await tester.tap(buttonFinder);
-        await tester.pump();
-        expect(controller.connectCallCount, 1);
-        expect(
-          controller.connectionState.status,
-          EngineConnectionStatus.connected,
-        );
+      await tester.tap(buttonFinder);
+      await tester.pump();
+      expect(controller.connectCallCount, 1);
+      expect(
+        controller.connectionState.status,
+        EngineConnectionStatus.connected,
+      );
 
-        await tester.tap(buttonFinder);
-        await tester.pump();
-        expect(controller.disconnectCallCount, 1);
-        expect(
-          controller.connectionState.status,
-          EngineConnectionStatus.disconnected,
-        );
-      },
-    );
+      await tester.tap(buttonFinder);
+      await tester.pump();
+      expect(controller.disconnectCallCount, 1);
+      expect(
+        controller.connectionState.status,
+        EngineConnectionStatus.disconnected,
+      );
+    });
 
     testWidgets(
       'Hysteria2 connect displays localized unsupportedProtocol error and never renders stale error when connected',
@@ -367,8 +361,14 @@ void main() {
           find.ancestor(of: hostFinder, matching: find.byType(LtrText)),
           findsOneWidget,
         );
-        expect(Directionality.of(tester.element(hostFinder)), TextDirection.ltr);
-        expect(tester.widget<Text>(hostFinder).textDirection, TextDirection.ltr);
+        expect(
+          Directionality.of(tester.element(hostFinder)),
+          TextDirection.ltr,
+        );
+        expect(
+          tester.widget<Text>(hostFinder).textDirection,
+          TextDirection.ltr,
+        );
       },
     );
   });
@@ -397,14 +397,14 @@ void main() {
         );
 
         NavigationBar navBar() => tester.widget<NavigationBar>(
-              find.byKey(ElarabyShell.navigationBarKey),
-            );
-        IndexedStack stack() => tester.widget<IndexedStack>(
-              find.byType(IndexedStack),
-            );
+          find.byKey(ElarabyShell.navigationBarKey),
+        );
+        IndexedStack stack() =>
+            tester.widget<IndexedStack>(find.byType(IndexedStack));
 
         expect(navBar().selectedIndex, ElarabyShell.homeTabIndex);
         expect(stack().index, ElarabyShell.homeTabIndex);
+        expect(find.byType(SettingsScreen), findsNothing);
 
         // Tapping active profile card on Home switches to Profiles tab.
         final activeCardFinder = find.byKey(HomeScreen.activeProfileCardKey);
@@ -421,10 +421,8 @@ void main() {
         await tester.pump();
         expect(navBar().selectedIndex, ElarabyShell.settingsTabIndex);
         expect(stack().index, ElarabyShell.settingsTabIndex);
-        expect(
-          find.byKey(ElarabyShell.settingsPlaceholderKey),
-          findsOneWidget,
-        );
+        expect(find.byType(SettingsScreen), findsOneWidget);
+        expect(find.byKey(SettingsScreen.deviceIdSwitchKey), findsOneWidget);
 
         // Switch back to Home tab.
         await tester.tap(find.byKey(ElarabyShell.homeNavDestinationKey));
@@ -446,10 +444,10 @@ class _InMemoryHomeController extends ElarabyAppController {
     String? initialActiveProfileId,
     required EngineConnectionState initialConnectionState,
     EngineErrorCode? initialEngineError,
-  })  : _profiles = List<Profile>.of(initialProfiles),
-        _activeProfileId = initialActiveProfileId,
-        _state = initialConnectionState,
-        _engineError = initialEngineError;
+  }) : _profiles = List<Profile>.of(initialProfiles),
+       _activeProfileId = initialActiveProfileId,
+       _state = initialConnectionState,
+       _engineError = initialEngineError;
 
   final List<Profile> _profiles;
   String? _activeProfileId;

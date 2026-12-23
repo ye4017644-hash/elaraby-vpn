@@ -405,6 +405,7 @@ void main() {
           throwOnSubscriptionImport: const SubscriptionFetchException(
             SubscriptionFetchErrorCode.fetchFailed,
             statusCode: 403,
+            stage: SubscriptionFetchStage.http,
           ),
         );
 
@@ -458,6 +459,75 @@ void main() {
         );
       },
     );
+
+    for (final entry
+        in const <({SubscriptionFetchStage stage, String expectedTag})>[
+          (stage: SubscriptionFetchStage.dns, expectedTag: 'DNS'),
+          (stage: SubscriptionFetchStage.tcp, expectedTag: 'TCP'),
+          (stage: SubscriptionFetchStage.tls, expectedTag: 'TLS'),
+          (stage: SubscriptionFetchStage.http, expectedTag: 'HTTP'),
+        ]) {
+      testWidgets(
+        'Failed subscription fetch at ${entry.expectedTag} stage renders LTR diagnostic tag without leaking URL or exception details',
+        (WidgetTester tester) async {
+          final controller = buildController(
+            throwOnSubscriptionImport: SubscriptionFetchException(
+              SubscriptionFetchErrorCode.fetchFailed,
+              stage: entry.stage,
+            ),
+          );
+
+          var callbackCalled = false;
+
+          await tester.pumpWidget(
+            wrapSheet(
+              locale: const Locale('ar'),
+              child: SmartImportSheet(
+                controller: controller,
+                onImported: (_) => callbackCalled = true,
+              ),
+            ),
+          );
+
+          final sheetElement = tester.element(find.byType(SmartImportSheet));
+          expect(Directionality.of(sheetElement), TextDirection.rtl);
+
+          await tester.enterText(
+            find.byKey(SmartImportSheet.inputFieldKey),
+            'https://private-sub.example.com/secret-token',
+          );
+          await tester.pump();
+
+          final submitFinder = find.byKey(SmartImportSheet.submitButtonKey);
+          await tester.ensureVisible(submitFinder);
+          await tester.pump();
+          await tester.tap(submitFinder);
+          await tester.pump();
+          await tester.pump();
+
+          final l10n = AppLocalizations.of(sheetElement)!;
+
+          expect(callbackCalled, isFalse);
+
+          final errorBannerFinder = find.byKey(SmartImportSheet.errorBannerKey);
+          expect(errorBannerFinder, findsOneWidget);
+
+          final errorTextWidget = tester.widget<Text>(
+            find.descendant(of: errorBannerFinder, matching: find.byType(Text)),
+          );
+          expect(
+            errorTextWidget.data,
+            '${l10n.errorSubscriptionFetchFailed} \u2066(${entry.expectedTag})\u2069',
+          );
+          expect(errorTextWidget.data, isNot(contains('private-sub')));
+          expect(errorTextWidget.data, isNot(contains('secret-token')));
+          expect(
+            errorTextWidget.data,
+            isNot(contains('SubscriptionFetchException')),
+          );
+        },
+      );
+    }
   });
 }
 

@@ -260,6 +260,33 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsLicensesViewAll => 'Показать уведомления';
 
   @override
+  String get settingsDeviceIdTitle => 'ID устройства для подписок';
+
+  @override
+  String get settingsDeviceIdToggleTitle =>
+      'Отправлять ID устройства приложения с подписками';
+
+  @override
+  String get settingsDeviceIdToggleSubtitle =>
+      'Создаёт случайный зашифрованный идентификатор, хранящийся только в этом приложении, и отправляет его в заголовке x-hwid при загрузке подписок. Аппаратные и системные идентификаторы не используются.';
+
+  @override
+  String get settingsDeviceIdResetButton => 'Сбросить ID устройства';
+
+  @override
+  String get settingsDeviceIdResetTitle => 'Сбросить ID устройства?';
+
+  @override
+  String get settingsDeviceIdResetMessage =>
+      'Текущий случайный ID устройства приложения будет заменён новым. Поставщик подписки может учесть его как новое устройство в лимите устройств.';
+
+  @override
+  String get settingsDeviceIdResetConfirm => 'Сбросить';
+
+  @override
+  String get settingsDeviceIdResetSuccess => 'ID устройства сброшен.';
+
+  @override
   String get errorInvalidUri => 'Неверный формат ссылки.';
 
   @override

@@ -50,6 +50,7 @@ void main() {
                     SubscriptionFetchErrorCode.invalidUrl,
                   )
                   .having((e) => e.statusCode, 'statusCode', isNull)
+                  .having((e) => e.stage, 'stage', isNull)
                   .having(
                     (e) => e.toString(),
                     'toString',
@@ -63,12 +64,17 @@ void main() {
   });
 
   group('SubscriptionFetcher HTTP behavior', () {
-    test('downloads UTF-8 payload over HTTPS, sends standard headers, disables auto-redirects, and closes client', () async {
+    test('downloads UTF-8 payload over HTTPS, sends honest User-Agent without x-hwid by default, never runs DNS lookup on success, disables auto-redirects, and closes client', () async {
       late _FakeHttpClient client;
       final requestedUris = <Uri>[];
       final requests = <_FakeHttpClientRequest>[];
+      var lookupCount = 0;
 
       final fetcher = SubscriptionFetcher(
+        hostLookup: (_) async {
+          lookupCount++;
+          return <InternetAddress>[InternetAddress('93.184.216.34')];
+        },
         httpClientFactory: () {
           client = _FakeHttpClient((Uri uri) async {
             requestedUris.add(uri);
@@ -88,17 +94,20 @@ void main() {
       final body = await fetcher.fetch('https://sub.example.com/list');
 
       expect(body, contains('vless://'));
+      expect(lookupCount, 0);
       expect(requestedUris, <Uri>[Uri.parse('https://sub.example.com/list')]);
       expect(requests.single.followRedirects, isFalse);
       expect(
         requests.single.headers.value(HttpHeaders.userAgentHeader),
-        'v2rayN/7.25.6',
+        'ELARABY-VPN/0.1.0',
       );
       expect(
         requests.single.headers.value(HttpHeaders.acceptHeader),
         'text/plain, */*',
       );
       expect(requests.single.headers.value('x-hwid'), isNull);
+      expect(requests.single.headers.value('x-device-model'), isNull);
+      expect(requests.single.headers.value('x-ver-os'), isNull);
       expect(client.closed, isTrue);
       expect(client.closedForce, isTrue);
     });
@@ -133,7 +142,43 @@ void main() {
       );
     });
 
-    test('follows valid HTTPS redirects (absolute and relative) and sends headers on every hop', () async {
+    test('sends only x-hwid when deviceId is provided and omits x-device-model and x-ver-os', () async {
+      final requests = <_FakeHttpClientRequest>[];
+
+      final fetcher = SubscriptionFetcher(
+        httpClientFactory: () => _FakeHttpClient((Uri uri) async {
+          final req = _FakeHttpClientRequest(
+            onClose: () async => _FakeHttpClientResponse.text(
+              statusCode: HttpStatus.ok,
+              body: 'ok',
+            ),
+          );
+          requests.add(req);
+          return req;
+        }),
+      );
+
+      await fetcher.fetch(
+        'https://sub.example.com/list',
+        deviceId: '  0123456789abcdef0123456789abcdef  ',
+      );
+
+      expect(
+        requests.single.headers.value(SubscriptionFetcher.hwidHeader),
+        '0123456789abcdef0123456789abcdef',
+      );
+      expect(requests.single.headers.value('x-device-model'), isNull);
+      expect(requests.single.headers.value('x-ver-os'), isNull);
+
+      requests.clear();
+      await fetcher.fetch('https://sub.example.com/list', deviceId: '   ');
+      expect(
+        requests.single.headers.value(SubscriptionFetcher.hwidHeader),
+        isNull,
+      );
+    });
+
+    test('follows valid HTTPS redirects (absolute and relative) and sends headers including optional x-hwid on every hop', () async {
       final visited = <String>[];
       final requests = <_FakeHttpClientRequest>[];
 
@@ -172,7 +217,10 @@ void main() {
         }),
       );
 
-      final body = await fetcher.fetch('https://sub.example.com/start');
+      final body = await fetcher.fetch(
+        'https://sub.example.com/start',
+        deviceId: 'fedcba9876543210fedcba9876543210',
+      );
 
       expect(body, 'subscription-payload');
       expect(visited, <String>[
@@ -191,7 +239,12 @@ void main() {
           req.headers.value(HttpHeaders.acceptHeader),
           SubscriptionFetcher.defaultAcceptHeader,
         );
-        expect(req.headers.value('x-hwid'), isNull);
+        expect(
+          req.headers.value(SubscriptionFetcher.hwidHeader),
+          'fedcba9876543210fedcba9876543210',
+        );
+        expect(req.headers.value('x-device-model'), isNull);
+        expect(req.headers.value('x-ver-os'), isNull);
       }
     });
 
@@ -220,6 +273,7 @@ void main() {
                 SubscriptionFetchErrorCode.invalidUrl,
               )
               .having((e) => e.statusCode, 'statusCode', isNull)
+              .having((e) => e.stage, 'stage', isNull)
               .having(
                 (e) => e.toString(),
                 'toString',
@@ -255,13 +309,14 @@ void main() {
                 'code',
                 SubscriptionFetchErrorCode.fetchFailed,
               )
-              .having((e) => e.statusCode, 'statusCode', isNull),
+              .having((e) => e.statusCode, 'statusCode', isNull)
+              .having((e) => e.stage, 'stage', isNull),
         ),
       );
       expect(hops, 3);
     });
 
-    test('rejects non-2xx HTTP responses with fetchFailed and preserves statusCode without leakage', () async {
+    test('rejects non-2xx HTTP responses with fetchFailed, http stage, and statusCode without leakage', () async {
       for (final status in const <int>[
         HttpStatus.unauthorized,
         HttpStatus.notFound,
@@ -287,11 +342,12 @@ void main() {
                   'code',
                   SubscriptionFetchErrorCode.fetchFailed,
                 )
+                .having((e) => e.stage, 'stage', SubscriptionFetchStage.http)
                 .having((e) => e.statusCode, 'statusCode', status)
                 .having(
                   (e) => e.toString(),
                   'toString',
-                  'SubscriptionFetchException(fetchFailed, $status)',
+                  'SubscriptionFetchException(fetchFailed, http, $status)',
                 ),
           ),
         );
@@ -363,12 +419,17 @@ void main() {
       },
     );
 
-    test('enforces timeout and maps stalled stream to fetchFailed with null statusCode', () async {
+    test('enforces timeout and maps stalled response stream to fetchFailed with tcp stage without DNS lookup', () async {
       final controller = StreamController<List<int>>();
       addTearDown(controller.close);
+      var lookupCount = 0;
 
       final fetcher = SubscriptionFetcher(
         timeout: const Duration(milliseconds: 30),
+        hostLookup: (_) async {
+          lookupCount++;
+          return <InternetAddress>[InternetAddress('93.184.216.34')];
+        },
         httpClientFactory: () => _FakeHttpClient((Uri uri) async {
           return _FakeHttpClientRequest(
             onClose: () async => _FakeHttpClientResponse(
@@ -389,13 +450,23 @@ void main() {
                 'code',
                 SubscriptionFetchErrorCode.fetchFailed,
               )
+              .having((e) => e.stage, 'stage', SubscriptionFetchStage.tcp)
               .having((e) => e.statusCode, 'statusCode', isNull),
         ),
       );
+      expect(lookupCount, 0);
     });
+  });
 
-    test('masks underlying socket errors without leaking URL or host details and keeps null statusCode', () async {
+  group('SubscriptionFetcher failure stage classification', () {
+    test('classifies transport failure as dns when post-failure lookup fails without leaking host or URL', () async {
+      final lookedUpHosts = <String>[];
+
       final fetcher = SubscriptionFetcher(
+        hostLookup: (String host) async {
+          lookedUpHosts.add(host);
+          throw const SocketException('No address associated with hostname');
+        },
         httpClientFactory: () => _FakeHttpClient((Uri uri) async {
           throw const SocketException(
             'Failed host lookup: private-secret-host.example.com',
@@ -412,17 +483,126 @@ void main() {
                 'code',
                 SubscriptionFetchErrorCode.fetchFailed,
               )
+              .having((e) => e.stage, 'stage', SubscriptionFetchStage.dns)
               .having((e) => e.statusCode, 'statusCode', isNull)
               .having(
                 (e) => e.toString(),
                 'toString',
                 allOf(
+                  equals('SubscriptionFetchException(fetchFailed, dns)'),
                   isNot(contains('private-secret-host')),
                   isNot(contains('token123')),
                 ),
               ),
         ),
       );
+
+      expect(lookedUpHosts, <String>['private-secret-host.example.com']);
+    });
+
+    test('classifies transport failure as tcp when post-failure DNS lookup resolves', () async {
+      final lookedUpHosts = <String>[];
+
+      final fetcher = SubscriptionFetcher(
+        hostLookup: (String host) async {
+          lookedUpHosts.add(host);
+          return <InternetAddress>[InternetAddress('203.0.113.10')];
+        },
+        httpClientFactory: () => _FakeHttpClient((Uri uri) async {
+          throw const SocketException('Connection reset by peer');
+        }),
+      );
+
+      await expectLater(
+        () => fetcher.fetch('https://sub.example.com/secret-path'),
+        throwsA(
+          isA<SubscriptionFetchException>()
+              .having(
+                (e) => e.code,
+                'code',
+                SubscriptionFetchErrorCode.fetchFailed,
+              )
+              .having((e) => e.stage, 'stage', SubscriptionFetchStage.tcp)
+              .having((e) => e.statusCode, 'statusCode', isNull)
+              .having(
+                (e) => e.toString(),
+                'toString',
+                'SubscriptionFetchException(fetchFailed, tcp)',
+              ),
+        ),
+      );
+
+      expect(lookedUpHosts, <String>['sub.example.com']);
+    });
+
+    test('classifies transport failure on IP literal directly as tcp without DNS lookup', () async {
+      var lookupCount = 0;
+
+      final fetcher = SubscriptionFetcher(
+        hostLookup: (_) async {
+          lookupCount++;
+          return const <InternetAddress>[];
+        },
+        httpClientFactory: () => _FakeHttpClient((Uri uri) async {
+          throw const SocketException('Connection refused');
+        }),
+      );
+
+      await expectLater(
+        () => fetcher.fetch('https://203.0.113.10/sub'),
+        throwsA(
+          isA<SubscriptionFetchException>()
+              .having(
+                (e) => e.code,
+                'code',
+                SubscriptionFetchErrorCode.fetchFailed,
+              )
+              .having((e) => e.stage, 'stage', SubscriptionFetchStage.tcp)
+              .having((e) => e.statusCode, 'statusCode', isNull),
+        ),
+      );
+
+      expect(lookupCount, 0);
+    });
+
+    test('classifies HandshakeException as tls without running DNS lookup or leaking details', () async {
+      var lookupCount = 0;
+
+      final fetcher = SubscriptionFetcher(
+        hostLookup: (_) async {
+          lookupCount++;
+          return const <InternetAddress>[];
+        },
+        httpClientFactory: () => _FakeHttpClient((Uri uri) async {
+          throw const HandshakeException(
+            'Handshake error in client: secret-host.example.com',
+          );
+        }),
+      );
+
+      await expectLater(
+        () => fetcher.fetch('https://secret-host.example.com/sub'),
+        throwsA(
+          isA<SubscriptionFetchException>()
+              .having(
+                (e) => e.code,
+                'code',
+                SubscriptionFetchErrorCode.fetchFailed,
+              )
+              .having((e) => e.stage, 'stage', SubscriptionFetchStage.tls)
+              .having((e) => e.statusCode, 'statusCode', isNull)
+              .having(
+                (e) => e.toString(),
+                'toString',
+                allOf(
+                  equals('SubscriptionFetchException(fetchFailed, tls)'),
+                  isNot(contains('secret-host')),
+                ),
+              ),
+        ),
+      );
+
+      expect(lookupCount, 0);
     });
   });
 }

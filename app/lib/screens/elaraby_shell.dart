@@ -4,9 +4,10 @@ import '../core/elaraby_app_controller.dart';
 import '../l10n/app_localizations.dart';
 import 'home_screen.dart';
 import 'profiles_screen.dart';
+import 'settings_screen.dart';
 
 /// Top-level 3-tab navigation shell hosting [HomeScreen], [ProfilesScreen],
-/// and the Settings tab (minimal placeholder until Step 6).
+/// and [SettingsScreen].
 class ElarabyShell extends StatefulWidget {
   const ElarabyShell({
     super.key,
@@ -23,7 +24,6 @@ class ElarabyShell extends StatefulWidget {
   static const Key homeNavDestinationKey = Key('shell_nav_home');
   static const Key profilesNavDestinationKey = Key('shell_nav_profiles');
   static const Key settingsNavDestinationKey = Key('shell_nav_settings');
-  static const Key settingsPlaceholderKey = Key('shell_settings_placeholder');
 
   final ElarabyAppController controller;
   final int initialIndex;
@@ -69,7 +69,7 @@ class _ElarabyShellState extends State<ElarabyShell> {
             controller: widget.controller,
             readClipboard: widget.readClipboard,
           ),
-          const _SettingsPlaceholderView(),
+          SettingsScreen(controller: widget.controller),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -96,47 +96,6 @@ class _ElarabyShellState extends State<ElarabyShell> {
             label: l10n.navSettings,
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _SettingsPlaceholderView extends StatelessWidget {
-  const _SettingsPlaceholderView();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Scaffold(
-      key: ElarabyShell.settingsPlaceholderKey,
-      appBar: AppBar(
-        title: Text(l10n.settingsTitle),
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(
-                Icons.settings_outlined,
-                size: 48,
-                color: colorScheme.primary,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                l10n.settingsPrivacySummary,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

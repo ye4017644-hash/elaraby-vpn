@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:elaraby_engine/models/models.dart';
 import 'package:flutter/services.dart';
 
-/// Deterministic file paths for ELARABY VPN's local encrypted vault and
+/// Deterministic file paths for ELARABY VPN's local encrypted storage and
 /// non-sensitive UI preferences under a single base directory.
 class AppStoragePaths {
   const AppStoragePaths({
@@ -12,6 +12,7 @@ class AppStoragePaths {
     required this.wrappedKeyFilePath,
     required this.localeFilePath,
     required this.themeFilePath,
+    required this.deviceIdFilePath,
   });
 
   factory AppStoragePaths.fromBaseDir(String baseDir) {
@@ -30,6 +31,7 @@ class AppStoragePaths {
       wrappedKeyFilePath: '$root${separator}vault.key',
       localeFilePath: '$root${separator}locale.json',
       themeFilePath: '$root${separator}theme.txt',
+      deviceIdFilePath: '$root${separator}device_id.enc',
     );
   }
 
@@ -38,6 +40,7 @@ class AppStoragePaths {
   final String wrappedKeyFilePath;
   final String localeFilePath;
   final String themeFilePath;
+  final String deviceIdFilePath;
 
   static String _stripTrailingSeparators(String path) {
     var result = path;

@@ -248,6 +248,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLicensesViewAll => 'View notices';
 
   @override
+  String get settingsDeviceIdTitle => 'Subscription device ID';
+
+  @override
+  String get settingsDeviceIdToggleTitle =>
+      'Send app device ID with subscriptions';
+
+  @override
+  String get settingsDeviceIdToggleSubtitle =>
+      'Generates a random encrypted ID stored only in this app and sends it as the x-hwid header when fetching subscriptions. No hardware or system IDs are used.';
+
+  @override
+  String get settingsDeviceIdResetButton => 'Reset device ID';
+
+  @override
+  String get settingsDeviceIdResetTitle => 'Reset device ID?';
+
+  @override
+  String get settingsDeviceIdResetMessage =>
+      'This will replace the app\'s random device ID with a new one. Your subscription provider may count it as a new device toward your device limit.';
+
+  @override
+  String get settingsDeviceIdResetConfirm => 'Reset';
+
+  @override
+  String get settingsDeviceIdResetSuccess => 'Device ID reset.';
+
+  @override
   String get errorInvalidUri => 'The link format is invalid.';
 
   @override

@@ -26,6 +26,30 @@ void main() {
   const hysteria2Uri =
       'hysteria2://hy2pass@hy2.example.com:443/?sni=hy2.example.com#HY2-Node';
 
+  const dummyZeroUri =
+      'vless://11111111-2222-3333-4444-555555555555@0.0.0.0:1'
+      '?encryption=none#%D0%9E%D0%B1%D0%BD%D0%BE%D0%B2%D0%B8%D1%82%D0%B5%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D0%B5';
+
+  const dummyLoopbackV4Uri =
+      'vless://11111111-2222-3333-4444-555555555555@127.0.0.1:443'
+      '?encryption=none#Info-Loopback';
+
+  const dummyIpv6AnyUri =
+      'vless://11111111-2222-3333-4444-555555555555@[::]:443'
+      '?encryption=none#Info-IPv6Any';
+
+  const dummyIpv6LoopbackUri =
+      'vless://11111111-2222-3333-4444-555555555555@[::1]:443'
+      '?encryption=none#Info-IPv6Loopback';
+
+  const dummyLocalhostDotUri =
+      'vless://11111111-2222-3333-4444-555555555555@LOCALHOST.:443'
+      '?encryption=none#Info-Localhost';
+
+  const lanProfileUri =
+      'vless://11111111-2222-3333-4444-555555555555@192.168.1.10:1'
+      '?encryption=none#%D0%9E%D0%B1%D0%BD%D0%BE%D0%B2%D0%B8%D1%82%D0%B5%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D0%B5';
+
   Directory createTempDir() {
     final dir = Directory.systemTemp.createTempSync('elaraby_ctrl_test_');
     addTearDown(() {
@@ -40,7 +64,8 @@ void main() {
     ElarabyAppController controller,
     _FakeVpnRuntime runtime,
     AppStoragePaths paths,
-  }) buildHarness({
+  })
+  buildHarness({
     required Directory dir,
     SubscriptionFetcher? subscriptionFetcher,
     DateTime Function()? clock,
@@ -82,7 +107,9 @@ void main() {
   group('AppStoragePaths & AppThemeStore', () {
     test('builds expected storage file names including locale.json', () {
       final dir = createTempDir();
-      final paths = AppStoragePaths.fromBaseDir('${dir.path}${Platform.pathSeparator}');
+      final paths = AppStoragePaths.fromBaseDir(
+        '${dir.path}${Platform.pathSeparator}',
+      );
 
       expect(paths.vaultFilePath, endsWith('vault.enc'));
       expect(paths.wrappedKeyFilePath, endsWith('vault.key'));
@@ -135,10 +162,7 @@ void main() {
         'http://insecure.example.com/feed',
       );
       expect(httpPreview.kind, ImportInputKind.unrecognized);
-      expect(
-        httpPreview.fetchErrorCode,
-        SubscriptionFetchErrorCode.invalidUrl,
-      );
+      expect(httpPreview.fetchErrorCode, SubscriptionFetchErrorCode.invalidUrl);
 
       final badPreview = harness.controller.inspectImportInput('not-a-link');
       expect(badPreview.kind, ImportInputKind.unrecognized);
@@ -259,68 +283,220 @@ void main() {
       expect(harness.controller.profiles.single.id, manual.id);
     });
 
-    test('switching or deleting active profile while connected stops tunnel first', () async {
-      final dir = createTempDir();
-      final harness = buildHarness(dir: dir);
-      await harness.controller.initialize();
-
-      final p1 = await harness.controller.importSingleProfileUri(vlessUri);
-      final p2 = await harness.controller.importSingleProfileUri(trojanUri);
-
-      await harness.controller.connect();
-      expect(harness.runtime.startCallCount, 1);
-      expect(
-        harness.controller.connectionState.status,
-        EngineConnectionStatus.connected,
-      );
-
-      // Switch to p2 -> disconnects first.
-      await harness.controller.selectActiveProfile(p2.id);
-      expect(harness.runtime.stopCallCount, 1);
-      expect(harness.controller.activeProfileId, p2.id);
-      expect(
-        harness.controller.connectionState.status,
-        EngineConnectionStatus.disconnected,
-      );
-
-      // Connect p2 then delete p2 -> disconnects first and removes p2.
-      await harness.controller.connect();
-      expect(harness.runtime.startCallCount, 2);
-      await harness.controller.deleteProfile(p2.id);
-      expect(harness.runtime.stopCallCount, 2);
-      expect(harness.controller.profiles.map((p) => p.id), <String>[p1.id]);
-      expect(harness.controller.activeProfileId, isNull);
-    });
-
-    test('records typed fetch error when subscription download fails', () async {
+    test('rejects dummy-only subscription import with emptySubscription without creating records or changing active profile', () async {
       final dir = createTempDir();
       final fetcher = _FakeSubscriptionFetcher(
-        onFetch: (String url) async {
-          throw const SubscriptionFetchException(
-            SubscriptionFetchErrorCode.fetchFailed,
-          );
-        },
+        onFetch: (String url) async =>
+            '$dummyZeroUri\n$dummyLoopbackV4Uri\n$dummyIpv6AnyUri\n$dummyIpv6LoopbackUri\n$dummyLocalhostDotUri\n',
       );
       final harness = buildHarness(dir: dir, subscriptionFetcher: fetcher);
       await harness.controller.initialize();
 
+      final existingManual = await harness.controller.importSingleProfileUri(
+        vlessUri,
+      );
+      expect(harness.controller.activeProfileId, existingManual.id);
+
       await expectLater(
         () => harness.controller.importSubscriptionUrl(
-          'https://sub.example.com/fail',
+          'https://sub.example.com/dummy-only',
+          name: 'Dummy Sub',
         ),
         throwsA(
-          isA<SubscriptionFetchException>().having(
+          isA<EngineException>().having(
             (e) => e.code,
             'code',
-            SubscriptionFetchErrorCode.fetchFailed,
+            EngineErrorCode.emptySubscription,
           ),
         ),
       );
+
       expect(
-        harness.controller.lastFetchError,
-        SubscriptionFetchErrorCode.fetchFailed,
+        harness.controller.lastEngineError,
+        EngineErrorCode.emptySubscription,
       );
+      expect(harness.controller.subscriptions, isEmpty);
+      expect(harness.controller.profiles, hasLength(1));
+      expect(harness.controller.profiles.single.id, existingManual.id);
+      expect(harness.controller.activeProfileId, existingManual.id);
     });
+
+    test('rejects dummy-only subscription refresh with emptySubscription while preserving existing profiles, activeProfileId, and lastUpdatedAt', () async {
+      final dir = createTempDir();
+      var payload = '$vlessUri\n$trojanUri\n';
+      final fetcher = _FakeSubscriptionFetcher(
+        onFetch: (String url) async => payload,
+      );
+      var currentTime = DateTime.utc(2026, 12, 22, 12, 0, 0);
+      final harness = buildHarness(
+        dir: dir,
+        subscriptionFetcher: fetcher,
+        clock: () => currentTime,
+      );
+      await harness.controller.initialize();
+
+      final imported = await harness.controller.importSubscriptionUrl(
+        'https://sub.example.com/feed',
+        name: 'Stable Sub',
+      );
+      final originalSubId = imported.subscription.id;
+      final originalProfileIds = harness.controller
+          .profilesForSubscription(originalSubId)
+          .map((p) => p.id)
+          .toList();
+      final originalActiveId = harness.controller.activeProfileId;
+      final originalUpdatedAt = imported.subscription.lastUpdatedAt;
+
+      expect(originalProfileIds, hasLength(2));
+      expect(originalActiveId, isNotNull);
+      expect(originalUpdatedAt, DateTime.utc(2026, 12, 22, 12, 0, 0));
+
+      // Advance clock and make refresh return dummy-only placeholder payload.
+      currentTime = DateTime.utc(2026, 12, 22, 13, 30, 0);
+      payload = '$dummyZeroUri\n$dummyLocalhostDotUri\n';
+
+      await expectLater(
+        () => harness.controller.refreshSubscription(originalSubId),
+        throwsA(
+          isA<EngineException>().having(
+            (e) => e.code,
+            'code',
+            EngineErrorCode.emptySubscription,
+          ),
+        ),
+      );
+
+      expect(
+        harness.controller.lastEngineError,
+        EngineErrorCode.emptySubscription,
+      );
+      expect(harness.controller.subscriptions, hasLength(1));
+      expect(
+        harness.controller.subscriptions.single.lastUpdatedAt,
+        originalUpdatedAt,
+      );
+      expect(
+        harness.controller
+            .profilesForSubscription(originalSubId)
+            .map((p) => p.id)
+            .toList(),
+        originalProfileIds,
+      );
+      expect(harness.controller.activeProfileId, originalActiveId);
+    });
+
+    test('filters out dummy placeholder hosts on mixed import and refresh while keeping real and LAN profiles', () async {
+      final dir = createTempDir();
+      var payload =
+          '$dummyZeroUri\n$vlessUri\n$dummyLoopbackV4Uri\n$lanProfileUri\n$dummyIpv6AnyUri\n';
+      final fetcher = _FakeSubscriptionFetcher(
+        onFetch: (String url) async => payload,
+      );
+      var tick = 0;
+      final harness = buildHarness(
+        dir: dir,
+        subscriptionFetcher: fetcher,
+        clock: () => DateTime.utc(2026, 12, 22, 12, tick++),
+      );
+      await harness.controller.initialize();
+
+      final importResult = await harness.controller.importSubscriptionUrl(
+        'https://sub.example.com/mixed',
+        name: 'Mixed Sub',
+      );
+
+      expect(importResult.importedCount, 2);
+      final importedHosts = harness.controller
+          .profilesForSubscription(importResult.subscription.id)
+          .map((p) => p.server)
+          .toList();
+      expect(
+        importedHosts,
+        unorderedEquals(<String>['vless.example.com', '192.168.1.10']),
+      );
+
+      // Refresh with mixed payload containing trojan + dummy hosts -> keeps only trojan.
+      payload = '$dummyIpv6LoopbackUri\n$trojanUri\n$dummyLocalhostDotUri\n';
+      final refreshResult = await harness.controller.refreshSubscription(
+        importResult.subscription.id,
+      );
+
+      expect(refreshResult.importedCount, 1);
+      final refreshedHosts = harness.controller
+          .profilesForSubscription(importResult.subscription.id)
+          .map((p) => p.server)
+          .toList();
+      expect(refreshedHosts, <String>['trojan.example.com']);
+    });
+
+    test(
+      'switching or deleting active profile while connected stops tunnel first',
+      () async {
+        final dir = createTempDir();
+        final harness = buildHarness(dir: dir);
+        await harness.controller.initialize();
+
+        final p1 = await harness.controller.importSingleProfileUri(vlessUri);
+        final p2 = await harness.controller.importSingleProfileUri(trojanUri);
+
+        await harness.controller.connect();
+        expect(harness.runtime.startCallCount, 1);
+        expect(
+          harness.controller.connectionState.status,
+          EngineConnectionStatus.connected,
+        );
+
+        // Switch to p2 -> disconnects first.
+        await harness.controller.selectActiveProfile(p2.id);
+        expect(harness.runtime.stopCallCount, 1);
+        expect(harness.controller.activeProfileId, p2.id);
+        expect(
+          harness.controller.connectionState.status,
+          EngineConnectionStatus.disconnected,
+        );
+
+        // Connect p2 then delete p2 -> disconnects first and removes p2.
+        await harness.controller.connect();
+        expect(harness.runtime.startCallCount, 2);
+        await harness.controller.deleteProfile(p2.id);
+        expect(harness.runtime.stopCallCount, 2);
+        expect(harness.controller.profiles.map((p) => p.id), <String>[p1.id]);
+        expect(harness.controller.activeProfileId, isNull);
+      },
+    );
+
+    test(
+      'records typed fetch error when subscription download fails',
+      () async {
+        final dir = createTempDir();
+        final fetcher = _FakeSubscriptionFetcher(
+          onFetch: (String url) async {
+            throw const SubscriptionFetchException(
+              SubscriptionFetchErrorCode.fetchFailed,
+            );
+          },
+        );
+        final harness = buildHarness(dir: dir, subscriptionFetcher: fetcher);
+        await harness.controller.initialize();
+
+        await expectLater(
+          () => harness.controller.importSubscriptionUrl(
+            'https://sub.example.com/fail',
+          ),
+          throwsA(
+            isA<SubscriptionFetchException>().having(
+              (e) => e.code,
+              'code',
+              SubscriptionFetchErrorCode.fetchFailed,
+            ),
+          ),
+        );
+        expect(
+          harness.controller.lastFetchError,
+          SubscriptionFetchErrorCode.fetchFailed,
+        );
+      },
+    );
   });
 }
 

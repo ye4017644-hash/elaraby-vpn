@@ -13,11 +13,7 @@ import 'android_vpn_runtime.dart';
 import 'app_theme_store.dart';
 import 'subscription_fetcher.dart';
 
-enum ImportInputKind {
-  profile,
-  subscription,
-  unrecognized,
-}
+enum ImportInputKind { profile, subscription, unrecognized }
 
 /// Result of inspecting pasted/typed input before persisting it.
 class ImportPreview {
@@ -72,18 +68,27 @@ class ElarabyAppController extends ChangeNotifier {
     SubscriptionParser? subscriptionParser,
     DateTime Function()? clock,
     bool ownsConnectionController = true,
-  })  : _vaultRepository = vaultRepository,
-        _localeStore = localeStore,
-        _themeStore = themeStore,
-        _connectionController = connectionController,
-        _subscriptionFetcher = subscriptionFetcher,
-        _uriParser = uriParser ?? UriParser(),
-        _subscriptionParser = subscriptionParser ?? SubscriptionParser(),
-        _clock = clock ?? _defaultUtcClock,
-        _ownsConnectionController = ownsConnectionController,
-        _connectionState = connectionController.currentState;
+  }) : _vaultRepository = vaultRepository,
+       _localeStore = localeStore,
+       _themeStore = themeStore,
+       _connectionController = connectionController,
+       _subscriptionFetcher = subscriptionFetcher,
+       _uriParser = uriParser ?? UriParser(),
+       _subscriptionParser = subscriptionParser ?? SubscriptionParser(),
+       _clock = clock ?? _defaultUtcClock,
+       _ownsConnectionController = ownsConnectionController,
+       _connectionState = connectionController.currentState;
 
   static const Set<String> supportedLocaleCodes = <String>{'en', 'ar', 'ru'};
+
+  static const Set<String> _unroutablePlaceholderHosts = <String>{
+    '0.0.0.0',
+    '::',
+    '0:0:0:0:0:0:0:0',
+    '127.0.0.1',
+    '::1',
+    'localhost',
+  };
 
   final EncryptedVaultRepository _vaultRepository;
   final AppLocaleStore _localeStore;
@@ -201,21 +206,21 @@ class ElarabyAppController extends ChangeNotifier {
   Future<void> initialize() async {
     if (_isInitialized || _disposed) return;
 
-    _connectionSubscription ??= _connectionController.stateStream.listen(
-      (EngineConnectionState nextState) {
-        _connectionState = nextState;
-        if (nextState.status == EngineConnectionStatus.error &&
-            nextState.errorCode != null) {
-          _lastEngineError = nextState.errorCode;
-          _lastFetchError = null;
-        } else if (nextState.status == EngineConnectionStatus.connected ||
-            nextState.status == EngineConnectionStatus.connecting) {
-          _lastEngineError = null;
-          _lastFetchError = null;
-        }
-        _notifySafe();
-      },
-    );
+    _connectionSubscription ??= _connectionController.stateStream.listen((
+      EngineConnectionState nextState,
+    ) {
+      _connectionState = nextState;
+      if (nextState.status == EngineConnectionStatus.error &&
+          nextState.errorCode != null) {
+        _lastEngineError = nextState.errorCode;
+        _lastFetchError = null;
+      } else if (nextState.status == EngineConnectionStatus.connected ||
+          nextState.status == EngineConnectionStatus.connecting) {
+        _lastEngineError = null;
+        _lastFetchError = null;
+      }
+      _notifySafe();
+    });
 
     _setBusy(true);
     try {
@@ -318,8 +323,9 @@ class ElarabyAppController extends ChangeNotifier {
     }
   }
 
-  /// Downloads an HTTPS subscription, parses its profiles, and persists them
-  /// into the encrypted vault.
+  /// Downloads an HTTPS subscription, parses its profiles, filters out
+  /// unroutable placeholder hosts, and persists the valid profiles into the
+  /// encrypted vault.
   Future<SubscriptionImportResult> importSubscriptionUrl(
     String rawUrl, {
     String? name,
@@ -338,7 +344,11 @@ class ElarabyAppController extends ChangeNotifier {
         subscriptionId: subscriptionId,
       );
 
-      if (parseResult.profiles.isEmpty) {
+      final validProfiles = _filterRoutableSubscriptionProfiles(
+        parseResult.profiles,
+      );
+
+      if (validProfiles.isEmpty) {
         throw const EngineException(EngineErrorCode.emptySubscription);
       }
 
@@ -352,7 +362,7 @@ class ElarabyAppController extends ChangeNotifier {
         id: subscriptionId,
         name: resolvedName,
         url: normalizedUrl,
-        profileIds: parseResult.profiles.map((p) => p.id).toList(growable: false),
+        profileIds: validProfiles.map((p) => p.id).toList(growable: false),
         createdAt: existing?.createdAt ?? now,
         lastUpdatedAt: now,
       );
@@ -360,7 +370,7 @@ class ElarabyAppController extends ChangeNotifier {
       final previousActiveId = _vault.activeProfileId;
       var updatedVault = await _vaultRepository.upsertSubscription(
         subscription,
-        profiles: parseResult.profiles,
+        profiles: validProfiles,
       );
 
       if (previousActiveId != null &&
@@ -384,9 +394,9 @@ class ElarabyAppController extends ChangeNotifier {
       final savedSub = _findSubscriptionById(subscription.id) ?? subscription;
       return SubscriptionImportResult(
         subscription: savedSub,
-        importedCount: parseResult.profiles.length,
+        importedCount: validProfiles.length,
         skippedDuplicates: parseResult.skippedDuplicates,
-        hasHysteria2Profiles: parseResult.profiles.any(
+        hasHysteria2Profiles: validProfiles.any(
           (p) => p.protocol == VpnProtocol.hysteria2,
         ),
       );
@@ -528,6 +538,29 @@ class ElarabyAppController extends ChangeNotifier {
     if (_lastEngineError == null && _lastFetchError == null) return;
     _clearErrorsInternal();
     _notifySafe();
+  }
+
+  static List<Profile> _filterRoutableSubscriptionProfiles(
+    List<Profile> profiles,
+  ) {
+    return profiles
+        .where(
+          (Profile profile) => !_isUnroutablePlaceholderHost(profile.server),
+        )
+        .toList(growable: false);
+  }
+
+  static bool _isUnroutablePlaceholderHost(String server) {
+    var normalized = server.trim().toLowerCase();
+    if (normalized.startsWith('[') &&
+        normalized.endsWith(']') &&
+        normalized.length >= 2) {
+      normalized = normalized.substring(1, normalized.length - 1).trim();
+    }
+    if (normalized.endsWith('.')) {
+      normalized = normalized.substring(0, normalized.length - 1);
+    }
+    return _unroutablePlaceholderHosts.contains(normalized);
   }
 
   Future<void> _disconnectSafely() async {

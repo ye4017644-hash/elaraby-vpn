@@ -27,39 +27,42 @@ void main() {
       expect(uri.path, '/sub');
     });
 
-    test('rejects non-HTTPS, empty, or malformed URLs without leaking input', () {
-      for (final badUrl in const <String>[
-        '',
-        '   ',
-        'http://sub.example.com/secret-token',
-        'ftp://sub.example.com/sub',
-        'vless://uuid@example.com:443',
-        'https:///missing-host',
-        'https://sub.example.com:70000/sub',
-      ]) {
-        expect(SubscriptionFetcher.isValidHttpsUrl(badUrl), isFalse);
-        expect(
-          () => SubscriptionFetcher.validateUrl(badUrl),
-          throwsA(
-            isA<SubscriptionFetchException>()
-                .having(
-                  (e) => e.code,
-                  'code',
-                  SubscriptionFetchErrorCode.invalidUrl,
-                )
-                .having(
-                  (e) => e.toString(),
-                  'toString',
-                  isNot(contains('secret-token')),
-                ),
-          ),
-        );
-      }
-    });
+    test(
+      'rejects non-HTTPS, empty, or malformed URLs without leaking input',
+      () {
+        for (final badUrl in const <String>[
+          '',
+          '   ',
+          'http://sub.example.com/secret-token',
+          'ftp://sub.example.com/sub',
+          'vless://uuid@example.com:443',
+          'https:///missing-host',
+          'https://sub.example.com:70000/sub',
+        ]) {
+          expect(SubscriptionFetcher.isValidHttpsUrl(badUrl), isFalse);
+          expect(
+            () => SubscriptionFetcher.validateUrl(badUrl),
+            throwsA(
+              isA<SubscriptionFetchException>()
+                  .having(
+                    (e) => e.code,
+                    'code',
+                    SubscriptionFetchErrorCode.invalidUrl,
+                  )
+                  .having(
+                    (e) => e.toString(),
+                    'toString',
+                    isNot(contains('secret-token')),
+                  ),
+            ),
+          );
+        }
+      },
+    );
   });
 
   group('SubscriptionFetcher HTTP behavior', () {
-    test('downloads UTF-8 payload over HTTPS, disables auto-redirects, and closes client', () async {
+    test('downloads UTF-8 payload over HTTPS, sends standard headers, disables auto-redirects, and closes client', () async {
       late _FakeHttpClient client;
       final requestedUris = <Uri>[];
       final requests = <_FakeHttpClientRequest>[];
@@ -86,18 +89,59 @@ void main() {
       expect(body, contains('vless://'));
       expect(requestedUris, <Uri>[Uri.parse('https://sub.example.com/list')]);
       expect(requests.single.followRedirects, isFalse);
+      expect(
+        requests.single.headers.value(HttpHeaders.userAgentHeader),
+        'v2rayN/7.25.6 ELARABY-VPN/0.1.0',
+      );
+      expect(
+        requests.single.headers.value(HttpHeaders.acceptHeader),
+        'text/plain, */*',
+      );
+      expect(requests.single.headers.value('x-hwid'), isNull);
       expect(client.closed, isTrue);
       expect(client.closedForce, isTrue);
     });
 
-    test('follows valid HTTPS redirects (absolute and relative)', () async {
+    test('allows overriding User-Agent via constructor for tests', () async {
+      final requests = <_FakeHttpClientRequest>[];
+
+      final fetcher = SubscriptionFetcher(
+        userAgent: 'CustomTestAgent/1.0',
+        httpClientFactory: () => _FakeHttpClient((Uri uri) async {
+          final req = _FakeHttpClientRequest(
+            onClose: () async => _FakeHttpClientResponse.text(
+              statusCode: HttpStatus.ok,
+              body: 'ok',
+            ),
+          );
+          requests.add(req);
+          return req;
+        }),
+      );
+
+      final body = await fetcher.fetch('https://sub.example.com/list');
+
+      expect(body, 'ok');
+      expect(
+        requests.single.headers.value(HttpHeaders.userAgentHeader),
+        'CustomTestAgent/1.0',
+      );
+      expect(
+        requests.single.headers.value(HttpHeaders.acceptHeader),
+        SubscriptionFetcher.defaultAcceptHeader,
+      );
+    });
+
+    test('follows valid HTTPS redirects (absolute and relative) and sends headers on every hop', () async {
       final visited = <String>[];
+      final requests = <_FakeHttpClientRequest>[];
 
       final fetcher = SubscriptionFetcher(
         httpClientFactory: () => _FakeHttpClient((Uri uri) async {
           visited.add(uri.toString());
+          late _FakeHttpClientRequest req;
           if (uri.path == '/start') {
-            return _FakeHttpClientRequest(
+            req = _FakeHttpClientRequest(
               onClose: () async => _FakeHttpClientResponse.empty(
                 statusCode: HttpStatus.found,
                 headers: const <String, String>{
@@ -105,9 +149,8 @@ void main() {
                 },
               ),
             );
-          }
-          if (uri.path == '/step2') {
-            return _FakeHttpClientRequest(
+          } else if (uri.path == '/step2') {
+            req = _FakeHttpClientRequest(
               onClose: () async => _FakeHttpClientResponse.empty(
                 statusCode: HttpStatus.movedPermanently,
                 headers: const <String, String>{
@@ -115,13 +158,16 @@ void main() {
                 },
               ),
             );
+          } else {
+            req = _FakeHttpClientRequest(
+              onClose: () async => _FakeHttpClientResponse.text(
+                statusCode: HttpStatus.ok,
+                body: 'subscription-payload',
+              ),
+            );
           }
-          return _FakeHttpClientRequest(
-            onClose: () async => _FakeHttpClientResponse.text(
-              statusCode: HttpStatus.ok,
-              body: 'subscription-payload',
-            ),
-          );
+          requests.add(req);
+          return req;
         }),
       );
 
@@ -133,6 +179,19 @@ void main() {
         'https://sub.example.com/step2',
         'https://cdn.example.com/final',
       ]);
+      expect(requests, hasLength(3));
+      for (final req in requests) {
+        expect(req.followRedirects, isFalse);
+        expect(
+          req.headers.value(HttpHeaders.userAgentHeader),
+          SubscriptionFetcher.defaultUserAgent,
+        );
+        expect(
+          req.headers.value(HttpHeaders.acceptHeader),
+          SubscriptionFetcher.defaultAcceptHeader,
+        );
+        expect(req.headers.value('x-hwid'), isNull);
+      }
     });
 
     test('blocks HTTPS-to-HTTP redirect downgrade with invalidUrl', () async {
@@ -142,7 +201,8 @@ void main() {
             onClose: () async => _FakeHttpClientResponse.empty(
               statusCode: HttpStatus.found,
               headers: const <String, String>{
-                HttpHeaders.locationHeader: 'http://insecure.example.com/secret',
+                HttpHeaders.locationHeader:
+                    'http://insecure.example.com/secret',
               },
             ),
           );
@@ -167,35 +227,39 @@ void main() {
       );
     });
 
-    test('rejects redirect chains exceeding maxRedirects with fetchFailed', () async {
-      var hops = 0;
-      final fetcher = SubscriptionFetcher(
-        maxRedirects: 2,
-        httpClientFactory: () => _FakeHttpClient((Uri uri) async {
-          hops++;
-          return _FakeHttpClientRequest(
-            onClose: () async => _FakeHttpClientResponse.empty(
-              statusCode: HttpStatus.temporaryRedirect,
-              headers: <String, String>{
-                HttpHeaders.locationHeader: 'https://sub.example.com/hop/$hops',
-              },
-            ),
-          );
-        }),
-      );
+    test(
+      'rejects redirect chains exceeding maxRedirects with fetchFailed',
+      () async {
+        var hops = 0;
+        final fetcher = SubscriptionFetcher(
+          maxRedirects: 2,
+          httpClientFactory: () => _FakeHttpClient((Uri uri) async {
+            hops++;
+            return _FakeHttpClientRequest(
+              onClose: () async => _FakeHttpClientResponse.empty(
+                statusCode: HttpStatus.temporaryRedirect,
+                headers: <String, String>{
+                  HttpHeaders.locationHeader:
+                      'https://sub.example.com/hop/$hops',
+                },
+              ),
+            );
+          }),
+        );
 
-      await expectLater(
-        () => fetcher.fetch('https://sub.example.com/hop/0'),
-        throwsA(
-          isA<SubscriptionFetchException>().having(
-            (e) => e.code,
-            'code',
-            SubscriptionFetchErrorCode.fetchFailed,
+        await expectLater(
+          () => fetcher.fetch('https://sub.example.com/hop/0'),
+          throwsA(
+            isA<SubscriptionFetchException>().having(
+              (e) => e.code,
+              'code',
+              SubscriptionFetchErrorCode.fetchFailed,
+            ),
           ),
-        ),
-      );
-      expect(hops, 3);
-    });
+        );
+        expect(hops, 3);
+      },
+    );
 
     test('rejects non-2xx HTTP responses with fetchFailed', () async {
       for (final status in const <int>[
@@ -227,60 +291,66 @@ void main() {
       }
     });
 
-    test('rejects oversized contentLength header with responseTooLarge', () async {
-      final fetcher = SubscriptionFetcher(
-        maxBytes: 64,
-        httpClientFactory: () => _FakeHttpClient((Uri uri) async {
-          return _FakeHttpClientRequest(
-            onClose: () async => _FakeHttpClientResponse(
-              statusCode: HttpStatus.ok,
-              contentLength: 1024,
-              stream: const Stream<List<int>>.empty(),
+    test(
+      'rejects oversized contentLength header with responseTooLarge',
+      () async {
+        final fetcher = SubscriptionFetcher(
+          maxBytes: 64,
+          httpClientFactory: () => _FakeHttpClient((Uri uri) async {
+            return _FakeHttpClientRequest(
+              onClose: () async => _FakeHttpClientResponse(
+                statusCode: HttpStatus.ok,
+                contentLength: 1024,
+                stream: const Stream<List<int>>.empty(),
+              ),
+            );
+          }),
+        );
+
+        await expectLater(
+          () => fetcher.fetch('https://sub.example.com/large'),
+          throwsA(
+            isA<SubscriptionFetchException>().having(
+              (e) => e.code,
+              'code',
+              SubscriptionFetchErrorCode.responseTooLarge,
             ),
-          );
-        }),
-      );
-
-      await expectLater(
-        () => fetcher.fetch('https://sub.example.com/large'),
-        throwsA(
-          isA<SubscriptionFetchException>().having(
-            (e) => e.code,
-            'code',
-            SubscriptionFetchErrorCode.responseTooLarge,
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
 
-    test('rejects oversized chunked stream when contentLength is unknown', () async {
-      final fetcher = SubscriptionFetcher(
-        maxBytes: 10,
-        httpClientFactory: () => _FakeHttpClient((Uri uri) async {
-          return _FakeHttpClientRequest(
-            onClose: () async => _FakeHttpClientResponse(
-              statusCode: HttpStatus.ok,
-              contentLength: -1,
-              stream: Stream<List<int>>.fromIterable(<List<int>>[
-                utf8.encode('123456'),
-                utf8.encode('78901'),
-              ]),
+    test(
+      'rejects oversized chunked stream when contentLength is unknown',
+      () async {
+        final fetcher = SubscriptionFetcher(
+          maxBytes: 10,
+          httpClientFactory: () => _FakeHttpClient((Uri uri) async {
+            return _FakeHttpClientRequest(
+              onClose: () async => _FakeHttpClientResponse(
+                statusCode: HttpStatus.ok,
+                contentLength: -1,
+                stream: Stream<List<int>>.fromIterable(<List<int>>[
+                  utf8.encode('123456'),
+                  utf8.encode('78901'),
+                ]),
+              ),
+            );
+          }),
+        );
+
+        await expectLater(
+          () => fetcher.fetch('https://sub.example.com/chunked-large'),
+          throwsA(
+            isA<SubscriptionFetchException>().having(
+              (e) => e.code,
+              'code',
+              SubscriptionFetchErrorCode.responseTooLarge,
             ),
-          );
-        }),
-      );
-
-      await expectLater(
-        () => fetcher.fetch('https://sub.example.com/chunked-large'),
-        throwsA(
-          isA<SubscriptionFetchException>().having(
-            (e) => e.code,
-            'code',
-            SubscriptionFetchErrorCode.responseTooLarge,
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
 
     test('enforces timeout and maps stalled stream to fetchFailed', () async {
       final controller = StreamController<List<int>>();
@@ -311,35 +381,39 @@ void main() {
       );
     });
 
-    test('masks underlying socket errors without leaking URL or host details', () async {
-      final fetcher = SubscriptionFetcher(
-        httpClientFactory: () => _FakeHttpClient((Uri uri) async {
-          throw const SocketException(
-            'Failed host lookup: private-secret-host.example.com',
-          );
-        }),
-      );
+    test(
+      'masks underlying socket errors without leaking URL or host details',
+      () async {
+        final fetcher = SubscriptionFetcher(
+          httpClientFactory: () => _FakeHttpClient((Uri uri) async {
+            throw const SocketException(
+              'Failed host lookup: private-secret-host.example.com',
+            );
+          }),
+        );
 
-      await expectLater(
-        () => fetcher.fetch('https://private-secret-host.example.com/token123'),
-        throwsA(
-          isA<SubscriptionFetchException>()
-              .having(
-                (e) => e.code,
-                'code',
-                SubscriptionFetchErrorCode.fetchFailed,
-              )
-              .having(
-                (e) => e.toString(),
-                'toString',
-                allOf(
-                  isNot(contains('private-secret-host')),
-                  isNot(contains('token123')),
+        await expectLater(
+          () =>
+              fetcher.fetch('https://private-secret-host.example.com/token123'),
+          throwsA(
+            isA<SubscriptionFetchException>()
+                .having(
+                  (e) => e.code,
+                  'code',
+                  SubscriptionFetchErrorCode.fetchFailed,
+                )
+                .having(
+                  (e) => e.toString(),
+                  'toString',
+                  allOf(
+                    isNot(contains('private-secret-host')),
+                    isNot(contains('token123')),
+                  ),
                 ),
-              ),
-        ),
-      );
-    });
+          ),
+        );
+      },
+    );
   });
 }
 
@@ -392,8 +466,8 @@ class _FakeHttpClientResponse extends Stream<List<int>>
     required this.contentLength,
     required Stream<List<int>> stream,
     Map<String, String> headers = const <String, String>{},
-  })  : _stream = stream,
-        headers = _FakeHttpHeaders(headers);
+  }) : _stream = stream,
+       headers = _FakeHttpHeaders(headers);
 
   factory _FakeHttpClientResponse.text({
     required int statusCode,

@@ -3,11 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-enum SubscriptionFetchErrorCode {
-  invalidUrl,
-  responseTooLarge,
-  fetchFailed,
-}
+enum SubscriptionFetchErrorCode { invalidUrl, responseTooLarge, fetchFailed }
 
 class SubscriptionFetchException implements Exception {
   const SubscriptionFetchException(this.code);
@@ -28,16 +24,20 @@ class SubscriptionFetcher {
     this.timeout = defaultTimeout,
     this.maxBytes = defaultMaxBytes,
     this.maxRedirects = defaultMaxRedirects,
+    this.userAgent = defaultUserAgent,
     HttpClient Function()? httpClientFactory,
   }) : _httpClientFactory = httpClientFactory;
 
   static const Duration defaultTimeout = Duration(seconds: 15);
   static const int defaultMaxBytes = 2 * 1024 * 1024;
   static const int defaultMaxRedirects = 5;
+  static const String defaultUserAgent = 'v2rayN/7.25.6 ELARABY-VPN/0.1.0';
+  static const String defaultAcceptHeader = 'text/plain, */*';
 
   final Duration timeout;
   final int maxBytes;
   final int maxRedirects;
+  final String userAgent;
   final HttpClient Function()? _httpClientFactory;
 
   /// Returns `true` when [rawUrl] is a valid HTTPS URL suitable for subscription fetch.
@@ -64,12 +64,15 @@ class SubscriptionFetcher {
     client.connectionTimeout = timeout;
 
     try {
-      for (var redirectCount = 0;
-          redirectCount <= maxRedirects;
-          redirectCount++) {
+      for (
+        var redirectCount = 0;
+        redirectCount <= maxRedirects;
+        redirectCount++
+      ) {
         final request = await client.getUrl(currentUri).timeout(timeout);
         request.followRedirects = false;
-        request.headers.set(HttpHeaders.acceptHeader, 'text/plain, */*;q=0.1');
+        request.headers.set(HttpHeaders.userAgentHeader, userAgent);
+        request.headers.set(HttpHeaders.acceptHeader, defaultAcceptHeader);
 
         final response = await request.close().timeout(timeout);
 

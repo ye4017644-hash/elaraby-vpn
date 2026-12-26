@@ -4,12 +4,10 @@ import 'dart:typed_data';
 import 'package:elaraby_engine/storage/storage.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Persists the user's selected [ThemeMode] (`system`, `light`, or `dark`)
+/// Persists the user's selected [ThemeMode] (`dark`, `light`, or `system`)
 /// using [AtomicFileStore], mirroring `AppLocaleStore`.
 class AppThemeStore {
-  const AppThemeStore({
-    required AtomicFileStore store,
-  }) : _store = store;
+  const AppThemeStore({required AtomicFileStore store}) : _store = store;
 
   static const String valueSystem = 'system';
   static const String valueLight = 'light';
@@ -17,31 +15,31 @@ class AppThemeStore {
 
   final AtomicFileStore _store;
 
-  /// Loads the saved [ThemeMode], defaulting to [ThemeMode.system] if unset,
+  /// Loads the saved [ThemeMode], defaulting to [ThemeMode.dark] if unset,
   /// unreadable, or unrecognized.
   Future<ThemeMode> loadThemeMode() async {
     final Uint8List? bytes;
     try {
       bytes = await _store.readBytes();
     } catch (_) {
-      return ThemeMode.system;
+      return ThemeMode.dark;
     }
 
     if (bytes == null || bytes.isEmpty) {
-      return ThemeMode.system;
+      return ThemeMode.dark;
     }
 
     final String raw;
     try {
       raw = utf8.decode(bytes).trim().toLowerCase();
     } catch (_) {
-      return ThemeMode.system;
+      return ThemeMode.dark;
     }
 
     return _parseThemeMode(raw);
   }
 
-  /// Atomically persists [mode] (`system`, `light`, or `dark`).
+  /// Atomically persists [mode] (`dark`, `light`, or `system`).
   Future<void> saveThemeMode(ThemeMode mode) async {
     final serialized = _serializeThemeMode(mode);
     final bytes = Uint8List.fromList(utf8.encode(serialized));
@@ -50,9 +48,10 @@ class AppThemeStore {
 
   static ThemeMode _parseThemeMode(String raw) {
     return switch (raw) {
+      valueSystem => ThemeMode.system,
       valueLight => ThemeMode.light,
       valueDark => ThemeMode.dark,
-      _ => ThemeMode.system,
+      _ => ThemeMode.dark,
     };
   }
 

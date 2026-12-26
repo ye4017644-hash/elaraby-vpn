@@ -238,6 +238,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Zero logging. Profiles are encrypted locally on this device.';
 
   @override
+  String get settingsPrivacyDetails =>
+      'Stored with AES-256-GCM encryption protected by Android Keystore. Subscriptions use HTTPS only, with no telemetry or crash logs.';
+
+  @override
   String get settingsLicensesTitle => 'Open-source licenses';
 
   @override
@@ -246,6 +250,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsLicensesViewAll => 'View notices';
+
+  @override
+  String get settingsAboutTitle => 'About';
+
+  @override
+  String get settingsAboutVersionLabel => 'Version';
+
+  @override
+  String get settingsAboutDescription =>
+      'Private, zero-logging VPN client for Android powered by Xray-core.';
 
   @override
   String get settingsDeviceIdTitle => 'Subscription device ID';

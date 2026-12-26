@@ -246,6 +246,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'دون أي سجلات. تُحفظ الملفات مشفّرة محلياً على هذا الجهاز.';
 
   @override
+  String get settingsPrivacyDetails =>
+      'تُحفظ البيانات بتشفير AES-256-GCM المحمي عبر Android Keystore. تستخدم الاشتراكات بروتوكول HTTPS فقط دون أي تتبع أو سجلات أعطال.';
+
+  @override
   String get settingsLicensesTitle => 'تراخيص المصادر المفتوحة';
 
   @override
@@ -254,6 +258,16 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsLicensesViewAll => 'عرض الإشعارات';
+
+  @override
+  String get settingsAboutTitle => 'حول التطبيق';
+
+  @override
+  String get settingsAboutVersionLabel => 'الإصدار';
+
+  @override
+  String get settingsAboutDescription =>
+      'عميل VPN خاص ودون أي سجلات لنظام أندرويد، يعتمد على نواة Xray-core.';
 
   @override
   String get settingsDeviceIdTitle => 'معرّف الجهاز للاشتراكات';

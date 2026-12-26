@@ -126,22 +126,25 @@ void main() {
       expect(paths.deviceIdFilePath, endsWith('device_id.enc'));
     });
 
-    test('AppThemeStore defaults to system, persists values, and tolerates corrupt bytes', () async {
+    test('AppThemeStore defaults to dark, persists values, and tolerates corrupt bytes', () async {
       final dir = createTempDir();
       final paths = AppStoragePaths.fromBaseDir(dir.path);
       final rawStore = AtomicFileStore(paths.themeFilePath);
       final themeStore = AppThemeStore(store: rawStore);
 
-      expect(await themeStore.loadThemeMode(), ThemeMode.system);
-
-      await themeStore.saveThemeMode(ThemeMode.dark);
       expect(await themeStore.loadThemeMode(), ThemeMode.dark);
+
+      await themeStore.saveThemeMode(ThemeMode.system);
+      expect(await themeStore.loadThemeMode(), ThemeMode.system);
 
       await themeStore.saveThemeMode(ThemeMode.light);
       expect(await themeStore.loadThemeMode(), ThemeMode.light);
 
+      await themeStore.saveThemeMode(ThemeMode.dark);
+      expect(await themeStore.loadThemeMode(), ThemeMode.dark);
+
       await rawStore.writeBytes(Uint8List.fromList(<int>[0xFF, 0xFE, 0x00]));
-      expect(await themeStore.loadThemeMode(), ThemeMode.system);
+      expect(await themeStore.loadThemeMode(), ThemeMode.dark);
     });
   });
 
@@ -183,6 +186,8 @@ void main() {
       final harness1 = buildHarness(dir: dir);
       await harness1.controller.initialize();
 
+      expect(harness1.controller.themeMode, ThemeMode.dark);
+
       final saved = await harness1.controller.importSingleProfileUri(vlessUri);
       expect(harness1.controller.profiles, hasLength(1));
       expect(harness1.controller.manualProfiles, hasLength(1));
@@ -190,7 +195,7 @@ void main() {
       expect(harness1.controller.activeProfile?.server, 'vless.example.com');
 
       await harness1.controller.setLocale(const Locale('ar'));
-      await harness1.controller.setThemeMode(ThemeMode.dark);
+      await harness1.controller.setThemeMode(ThemeMode.light);
 
       final harness2 = buildHarness(dir: dir);
       await harness2.controller.initialize();
@@ -198,7 +203,7 @@ void main() {
       expect(harness2.controller.profiles, hasLength(1));
       expect(harness2.controller.activeProfileId, saved.id);
       expect(harness2.controller.locale, const Locale('ar'));
-      expect(harness2.controller.themeMode, ThemeMode.dark);
+      expect(harness2.controller.themeMode, ThemeMode.light);
     });
 
     test('allows saving Hysteria2 profile and cleanly rejects on connect with unsupportedProtocol', () async {

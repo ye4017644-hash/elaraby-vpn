@@ -7,13 +7,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  Widget wrapWithLocale(Locale locale, Widget child) {
+  Widget wrapWithLocale(
+    Locale locale,
+    Widget child, {
+    ThemeMode themeMode = ThemeMode.dark,
+  }) {
     return MaterialApp(
       locale: locale,
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       theme: ElarabyTheme.light(),
       darkTheme: ElarabyTheme.dark(),
+      themeMode: themeMode,
       home: Scaffold(body: child),
     );
   }
@@ -34,8 +39,10 @@ void main() {
                 final l10n = AppLocalizations.of(context)!;
                 ambientDirection = Directionality.of(context);
                 homeLabel = l10n.navHome;
-                deleteSubWarning =
-                    l10n.profilesDeleteSubscriptionMessage('MySub', 3);
+                deleteSubWarning = l10n.profilesDeleteSubscriptionMessage(
+                  'MySub',
+                  3,
+                );
                 return Column(
                   children: <Widget>[
                     Text(l10n.navHome),
@@ -104,7 +111,7 @@ void main() {
     );
 
     testWidgets(
-      'All EngineErrorCode values localize cleanly across en, ar, and ru without leakage',
+      'All EngineErrorCode values and Settings/About strings localize cleanly across en, ar, and ru without leakage',
       (WidgetTester tester) async {
         for (final locale in const <Locale>[
           Locale('en'),
@@ -125,6 +132,11 @@ void main() {
             ),
           );
 
+          expect(capturedL10n.settingsPrivacyDetails.trim(), isNotEmpty);
+          expect(capturedL10n.settingsAboutTitle.trim(), isNotEmpty);
+          expect(capturedL10n.settingsAboutVersionLabel.trim(), isNotEmpty);
+          expect(capturedL10n.settingsAboutDescription.trim(), isNotEmpty);
+
           for (final code in EngineErrorCode.values) {
             final localized = capturedL10n.localizeEngineError(code);
             expect(
@@ -137,14 +149,19 @@ void main() {
               EngineErrorCode.unsupportedProtocol,
               field: 'secret-field-must-not-leak',
             );
-            final fromException =
-                capturedL10n.localizeEngineException(exception);
+            final fromException = capturedL10n.localizeEngineException(
+              exception,
+            );
             expect(
               fromException,
-              capturedL10n
-                  .localizeEngineError(EngineErrorCode.unsupportedProtocol),
+              capturedL10n.localizeEngineError(
+                EngineErrorCode.unsupportedProtocol,
+              ),
             );
-            expect(fromException, isNot(contains('secret-field-must-not-leak')));
+            expect(
+              fromException,
+              isNot(contains('secret-field-must-not-leak')),
+            );
           }
         }
       },
@@ -152,18 +169,76 @@ void main() {
   });
 
   group('ElarabyTheme (#2563EB Light & Dark)', () {
-    test('light theme uses Material 3 and #2563EB primary accent', () {
+    test('light theme uses Material 3, #2563EB primary accent, and light visual tokens', () {
       final theme = ElarabyTheme.light();
+      final tokens = theme.extension<ElarabyVisualTokens>();
+
       expect(theme.useMaterial3, isTrue);
       expect(theme.colorScheme.brightness, Brightness.light);
       expect(theme.colorScheme.primary, const Color(0xFF2563EB));
+      expect(tokens, isNotNull);
+      expect(tokens!.isDark, isFalse);
+      expect(tokens.accent, const Color(0xFF2563EB));
+      expect(tokens.glowFor(tokens.accent), isNotEmpty);
+      expect(tokens.glowFor(tokens.accent, intensity: 0.0), isEmpty);
     });
 
-    test('dark theme uses Material 3 and #2563EB primaryContainer accent', () {
+    test('dark theme uses Material 3, #2563EB primaryContainer accent, and dark neon visual tokens', () {
       final theme = ElarabyTheme.dark();
+      final tokens = theme.extension<ElarabyVisualTokens>();
+
       expect(theme.useMaterial3, isTrue);
       expect(theme.colorScheme.brightness, Brightness.dark);
       expect(theme.colorScheme.primaryContainer, const Color(0xFF2563EB));
+      expect(tokens, isNotNull);
+      expect(tokens!.isDark, isTrue);
+      expect(tokens.accent, const Color(0xFF2563EB));
+      expect(tokens.glowFor(tokens.accent), hasLength(2));
+      expect(tokens.glowFor(tokens.connectedAccent), hasLength(2));
+      expect(
+        tokens.lerp(ElarabyVisualTokens.lightTokens, 0.5).accent,
+        const Color(0xFF2563EB),
+      );
     });
+
+    testWidgets(
+      'ElarabyVisualTokens.of resolves matching tokens from BuildContext',
+      (WidgetTester tester) async {
+        ElarabyVisualTokens? capturedDark;
+        ElarabyVisualTokens? capturedLight;
+
+        await tester.pumpWidget(
+          wrapWithLocale(
+            const Locale('en'),
+            Builder(
+              builder: (BuildContext context) {
+                capturedDark = ElarabyVisualTokens.of(context);
+                return const SizedBox.shrink();
+              },
+            ),
+            themeMode: ThemeMode.dark,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(capturedDark?.isDark, isTrue);
+        expect(capturedDark?.accent, ElarabyTheme.accentColor);
+
+        await tester.pumpWidget(
+          wrapWithLocale(
+            const Locale('en'),
+            Builder(
+              builder: (BuildContext context) {
+                capturedLight = ElarabyVisualTokens.of(context);
+                return const SizedBox.shrink();
+              },
+            ),
+            themeMode: ThemeMode.light,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(capturedLight?.isDark, isFalse);
+        expect(capturedLight?.accent, ElarabyTheme.accentColor);
+      },
+    );
   });
 }

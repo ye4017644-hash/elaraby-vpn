@@ -481,6 +481,12 @@ abstract class AppLocalizations {
   /// **'Zero logging. Profiles are encrypted locally on this device.'**
   String get settingsPrivacySummary;
 
+  /// No description provided for @settingsPrivacyDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Stored with AES-256-GCM encryption protected by Android Keystore. Subscriptions use HTTPS only, with no telemetry or crash logs.'**
+  String get settingsPrivacyDetails;
+
   /// No description provided for @settingsLicensesTitle.
   ///
   /// In en, this message translates to:
@@ -498,6 +504,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'View notices'**
   String get settingsLicensesViewAll;
+
+  /// No description provided for @settingsAboutTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get settingsAboutTitle;
+
+  /// No description provided for @settingsAboutVersionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get settingsAboutVersionLabel;
+
+  /// No description provided for @settingsAboutDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Private, zero-logging VPN client for Android powered by Xray-core.'**
+  String get settingsAboutDescription;
 
   /// No description provided for @settingsDeviceIdTitle.
   ///

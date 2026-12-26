@@ -250,6 +250,10 @@ class AppLocalizationsRu extends AppLocalizations {
       'Без логов. Профили шифруются локально на этом устройстве.';
 
   @override
+  String get settingsPrivacyDetails =>
+      'Данные хранятся с шифрованием AES-256-GCM под защитой Android Keystore. Подписки используют только HTTPS, без телеметрии и журналов сбоев.';
+
+  @override
   String get settingsLicensesTitle => 'Лицензии открытого ПО';
 
   @override
@@ -258,6 +262,16 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get settingsLicensesViewAll => 'Показать уведомления';
+
+  @override
+  String get settingsAboutTitle => 'О приложении';
+
+  @override
+  String get settingsAboutVersionLabel => 'Версия';
+
+  @override
+  String get settingsAboutDescription =>
+      'Приватный VPN-клиент без логов для Android на базе Xray-core.';
 
   @override
   String get settingsDeviceIdTitle => 'ID устройства для подписок';

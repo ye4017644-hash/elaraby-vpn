@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:elaraby_app/core/app_info.dart';
 import 'package:elaraby_app/core/app_theme_store.dart';
 import 'package:elaraby_app/core/elaraby_app_controller.dart';
 import 'package:elaraby_app/l10n/app_localizations.dart';
 import 'package:elaraby_app/l10n/error_code_l10n.dart';
+import 'package:elaraby_app/main.dart';
 import 'package:elaraby_app/screens/settings_screen.dart';
 import 'package:elaraby_app/theme/elaraby_theme.dart';
+import 'package:elaraby_app/widgets/ltr_text.dart';
 import 'package:elaraby_engine/models/models.dart';
 import 'package:elaraby_engine/runtime/runtime.dart';
 import 'package:elaraby_engine/storage/storage.dart';
@@ -15,9 +18,13 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   _InMemorySettingsController buildController({
+    Locale? initialLocale = const Locale('en'),
+    ThemeMode initialThemeMode = ThemeMode.dark,
     bool deviceIdAvailable = true,
     bool initialSendDeviceId = false,
     bool isBusy = false,
+    EngineException? throwOnLocale,
+    EngineException? throwOnTheme,
     EngineException? throwOnToggle,
     EngineException? throwOnReset,
   }) {
@@ -45,9 +52,13 @@ void main() {
       localeStore: localeStore,
       themeStore: themeStore,
       connectionController: connectionController,
+      initialLocale: initialLocale,
+      initialThemeMode: initialThemeMode,
       deviceIdAvailable: deviceIdAvailable,
       initialSendDeviceId: initialSendDeviceId,
       busy: isBusy,
+      throwOnLocale: throwOnLocale,
+      throwOnTheme: throwOnTheme,
       throwOnToggle: throwOnToggle,
       throwOnReset: throwOnReset,
     );
@@ -55,104 +66,150 @@ void main() {
     return controller;
   }
 
-  Widget wrapScreen({required Locale locale, required Widget child}) {
-    return MaterialApp(
-      locale: locale,
-      supportedLocales: AppLocalizations.supportedLocales,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      theme: ElarabyTheme.light(),
-      home: child,
+  Widget wrapScreen({
+    required _InMemorySettingsController controller,
+    Key? appKey,
+  }) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (BuildContext context, _) {
+        return MaterialApp(
+          key: appKey,
+          locale: controller.locale,
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: ElarabyTheme.light(),
+          darkTheme: ElarabyTheme.dark(),
+          themeMode: controller.themeMode,
+          home: SettingsScreen(controller: controller),
+        );
+      },
     );
+  }
+
+  Future<void> scrollTo(
+    WidgetTester tester,
+    Finder finder, {
+    double delta = 250,
+  }) async {
+    await tester.scrollUntilVisible(
+      finder,
+      delta,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
   }
 
   group('SettingsScreen', () {
     testWidgets(
-      'renders only the device ID section, starts disabled by default, and toggles opt-in consent',
+      'switches language across en/ar/ru with live RTL/LTR directionality and switches dark/light/system theme',
       (WidgetTester tester) async {
-        final controller = buildController();
-
-        await tester.pumpWidget(
-          wrapScreen(
-            locale: const Locale('ar'),
-            child: SettingsScreen(controller: controller),
-          ),
+        final controller = buildController(
+          initialLocale: const Locale('en'),
+          initialThemeMode: ThemeMode.dark,
         );
 
-        final screenElement = tester.element(find.byType(SettingsScreen));
-        expect(Directionality.of(screenElement), TextDirection.rtl);
-        final l10n = AppLocalizations.of(screenElement)!;
+        await tester.pumpWidget(wrapScreen(controller: controller));
 
-        expect(find.text(l10n.settingsTitle), findsOneWidget);
-        expect(find.text(l10n.settingsDeviceIdTitle), findsOneWidget);
-        expect(find.text(l10n.settingsDeviceIdToggleTitle), findsOneWidget);
-        expect(find.text(l10n.settingsDeviceIdToggleSubtitle), findsOneWidget);
-        expect(find.text(l10n.settingsDeviceIdResetButton), findsOneWidget);
+        expect(
+          Directionality.of(tester.element(find.byType(SettingsScreen))),
+          TextDirection.ltr,
+        );
+        expect(
+          Theme.of(tester.element(find.byType(SettingsScreen))).brightness,
+          Brightness.dark,
+        );
 
-        // Phase A scope: no language, theme, or licenses sections yet.
-        expect(find.text(l10n.settingsLanguageTitle), findsNothing);
-        expect(find.text(l10n.settingsThemeTitle), findsNothing);
-        expect(find.text(l10n.settingsLicensesTitle), findsNothing);
+        // Switch language to Arabic -> immediate RTL.
+        await tester.tap(find.text('العربية'));
+        await tester.pumpAndSettle();
 
-        final switchFinder = find.byKey(SettingsScreen.deviceIdSwitchKey);
-        expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
+        expect(controller.localeCalls, <Locale>[const Locale('ar')]);
+        expect(controller.locale, const Locale('ar'));
+        expect(
+          Directionality.of(tester.element(find.byType(SettingsScreen))),
+          TextDirection.rtl,
+        );
 
-        await tester.tap(switchFinder);
-        await tester.pump();
-        await tester.pump();
+        final arL10n = AppLocalizations.of(
+          tester.element(find.byType(SettingsScreen)),
+        )!;
+        expect(find.text(arL10n.settingsTitle), findsOneWidget);
 
-        expect(controller.toggleCalls, <bool>[true]);
-        expect(controller.sendDeviceIdWithSubscriptions, isTrue);
-        expect(tester.widget<SwitchListTile>(switchFinder).value, isTrue);
+        // Switch language to Russian -> back to LTR.
+        await tester.tap(find.text('Русский'));
+        await tester.pumpAndSettle();
 
-        await tester.tap(switchFinder);
-        await tester.pump();
-        await tester.pump();
+        expect(controller.locale, const Locale('ru'));
+        expect(
+          Directionality.of(tester.element(find.byType(SettingsScreen))),
+          TextDirection.ltr,
+        );
 
-        expect(controller.toggleCalls, <bool>[true, false]);
-        expect(controller.sendDeviceIdWithSubscriptions, isFalse);
-        expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
+        final ruL10n = AppLocalizations.of(
+          tester.element(find.byType(SettingsScreen)),
+        )!;
+
+        // Switch appearance to Light, then System.
+        await tester.tap(find.text(ruL10n.settingsThemeLight));
+        await tester.pumpAndSettle();
+        expect(controller.themeMode, ThemeMode.light);
+        expect(
+          Theme.of(tester.element(find.byType(SettingsScreen))).brightness,
+          Brightness.light,
+        );
+
+        await tester.tap(find.text(ruL10n.settingsThemeSystem));
+        await tester.pumpAndSettle();
+        expect(controller.themeMode, ThemeMode.system);
+        expect(controller.themeCalls, <ThemeMode>[
+          ThemeMode.light,
+          ThemeMode.system,
+        ]);
       },
     );
 
     testWidgets(
-      'reset button shows provider device-limit warning dialog and respects cancel vs confirm',
+      'device ID section starts disabled by default, toggles opt-in consent, and warns before reset',
       (WidgetTester tester) async {
-        final controller = buildController(initialSendDeviceId: true);
+        final controller = buildController(initialLocale: const Locale('en'));
 
-        await tester.pumpWidget(
-          wrapScreen(
-            locale: const Locale('en'),
-            child: SettingsScreen(controller: controller),
-          ),
-        );
+        await tester.pumpWidget(wrapScreen(controller: controller));
 
         final l10n = AppLocalizations.of(
           tester.element(find.byType(SettingsScreen)),
         )!;
 
+        final switchFinder = find.byKey(SettingsScreen.deviceIdSwitchKey);
+        await scrollTo(tester, switchFinder);
+        expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
+
+        await tester.tap(switchFinder);
+        await tester.pumpAndSettle();
+        expect(controller.toggleCalls, <bool>[true]);
+        expect(controller.sendDeviceIdWithSubscriptions, isTrue);
+        expect(tester.widget<SwitchListTile>(switchFinder).value, isTrue);
+
         final resetButtonFinder = find.byKey(
           SettingsScreen.resetDeviceIdButtonKey,
         );
+        await scrollTo(tester, resetButtonFinder);
 
-        // Open dialog and cancel -> must not call resetDeviceId.
+        // Cancel reset dialog -> must not call resetDeviceId.
         await tester.tap(resetButtonFinder);
         await tester.pumpAndSettle();
-
         expect(find.byType(AlertDialog), findsOneWidget);
         expect(find.text(l10n.settingsDeviceIdResetTitle), findsOneWidget);
         expect(find.text(l10n.settingsDeviceIdResetMessage), findsOneWidget);
 
         await tester.tap(find.byKey(SettingsScreen.resetCancelButtonKey));
         await tester.pumpAndSettle();
-
         expect(find.byType(AlertDialog), findsNothing);
         expect(controller.resetCallCount, 0);
-        expect(find.text(l10n.settingsDeviceIdResetSuccess), findsNothing);
 
-        // Open dialog and confirm -> resets device ID and shows localized confirmation SnackBar.
+        // Confirm reset dialog -> resets device ID and shows localized confirmation SnackBar.
         await tester.tap(resetButtonFinder);
         await tester.pumpAndSettle();
-
         await tester.tap(find.byKey(SettingsScreen.resetConfirmButtonKey));
         await tester.pumpAndSettle();
 
@@ -164,47 +221,131 @@ void main() {
     );
 
     testWidgets(
-      'disables controls when device ID storage is unavailable or controller is busy',
+      'renders Privacy, Open-source licenses (opening LicensePage with libXray & Xray-core), and About with strictly LTR version in Arabic RTL',
       (WidgetTester tester) async {
-        final unavailableController = buildController(deviceIdAvailable: false);
+        registerThirdPartyLicenses();
+        final controller = buildController(initialLocale: const Locale('ar'));
+
+        await tester.pumpWidget(wrapScreen(controller: controller));
+
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(SettingsScreen)),
+        )!;
+
+        // Privacy section.
+        final privacySummaryFinder = find.text(l10n.settingsPrivacySummary);
+        await scrollTo(tester, privacySummaryFinder);
+        expect(find.text(l10n.settingsPrivacyTitle), findsOneWidget);
+        expect(privacySummaryFinder, findsOneWidget);
+        expect(find.text(l10n.settingsPrivacyDetails), findsOneWidget);
+
+        // About section with strictly LTR version badge in Arabic RTL.
+        final versionFinder = find.byKey(SettingsScreen.aboutVersionKey);
+        await scrollTo(tester, versionFinder);
+        expect(find.text(l10n.settingsAboutTitle), findsOneWidget);
+        expect(find.text(l10n.settingsAboutDescription), findsOneWidget);
+        expect(
+          tester.widget<LtrText>(versionFinder).data,
+          'v${AppInfo.version}',
+        );
+        final versionInnerText = tester.widget<Text>(
+          find.descendant(of: versionFinder, matching: find.byType(Text)),
+        );
+        expect(versionInnerText.textDirection, TextDirection.ltr);
+
+        // Open-source licenses section -> opens LicensePage.
+        final licensesButtonFinder = find.byKey(
+          SettingsScreen.licensesButtonKey,
+        );
+        await scrollTo(tester, licensesButtonFinder, delta: -250);
+        expect(find.text(l10n.settingsLicensesTitle), findsOneWidget);
+        expect(find.text(l10n.settingsLicensesSummary), findsOneWidget);
+
+        await tester.tap(licensesButtonFinder);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(LicensePage), findsOneWidget);
+        expect(find.text(AppInfo.appName), findsOneWidget);
+        expect(find.text(AppInfo.version), findsOneWidget);
+        expect(find.text('libXray'), findsOneWidget);
+        expect(find.text('Xray-core'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'disables only device ID controls when device ID storage is unavailable, and disables all preference controls when busy',
+      (WidgetTester tester) async {
+        final unavailableController = buildController(
+          initialLocale: const Locale('ru'),
+          deviceIdAvailable: false,
+        );
 
         await tester.pumpWidget(
           wrapScreen(
-            locale: const Locale('ru'),
-            child: SettingsScreen(controller: unavailableController),
+            controller: unavailableController,
+            appKey: const ValueKey<String>('unavailable_app'),
           ),
         );
 
+        final langFinder = find.byKey(SettingsScreen.languageSelectorKey);
+        final themeFinder = find.byKey(SettingsScreen.themeSelectorKey);
         final switchFinder = find.byKey(SettingsScreen.deviceIdSwitchKey);
         final resetFinder = find.byKey(SettingsScreen.resetDeviceIdButtonKey);
 
+        expect(
+          tester.widget<SegmentedButton<String>>(langFinder).onSelectionChanged,
+          isNotNull,
+        );
+        expect(
+          tester
+              .widget<SegmentedButton<ThemeMode>>(themeFinder)
+              .onSelectionChanged,
+          isNotNull,
+        );
+
+        await scrollTo(tester, resetFinder);
         expect(tester.widget<SwitchListTile>(switchFinder).onChanged, isNull);
         expect(tester.widget<OutlinedButton>(resetFinder).onPressed, isNull);
 
         final busyController = buildController(
+          initialLocale: const Locale('ru'),
           deviceIdAvailable: true,
           isBusy: true,
         );
 
         await tester.pumpWidget(
           wrapScreen(
-            locale: const Locale('ru'),
-            child: SettingsScreen(controller: busyController),
+            controller: busyController,
+            appKey: const ValueKey<String>('busy_app'),
           ),
         );
+        await tester.pumpAndSettle();
 
+        expect(
+          tester.widget<SegmentedButton<String>>(langFinder).onSelectionChanged,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<SegmentedButton<ThemeMode>>(themeFinder)
+              .onSelectionChanged,
+          isNull,
+        );
+
+        await scrollTo(tester, resetFinder);
         expect(tester.widget<SwitchListTile>(switchFinder).onChanged, isNull);
         expect(tester.widget<OutlinedButton>(resetFinder).onPressed, isNull);
       },
     );
 
     testWidgets(
-      'displays localized error banner when toggle or reset fails without leaking raw exception text',
+      'displays localized error banner when preference or device ID update fails without leaking raw exception text',
       (WidgetTester tester) async {
         final controller = buildController(
-          throwOnToggle: const EngineException(
+          initialLocale: const Locale('en'),
+          throwOnTheme: const EngineException(
             EngineErrorCode.storageWriteFailed,
-            field: 'deviceId',
+            field: 'theme',
           ),
           throwOnReset: const EngineException(
             EngineErrorCode.invalidStorageKey,
@@ -212,38 +353,37 @@ void main() {
           ),
         );
 
-        await tester.pumpWidget(
-          wrapScreen(
-            locale: const Locale('en'),
-            child: SettingsScreen(controller: controller),
-          ),
-        );
+        await tester.pumpWidget(wrapScreen(controller: controller));
 
         final l10n = AppLocalizations.of(
           tester.element(find.byType(SettingsScreen)),
         )!;
 
-        await tester.tap(find.byKey(SettingsScreen.deviceIdSwitchKey));
-        await tester.pump();
-        await tester.pump();
+        await tester.tap(find.text(l10n.settingsThemeLight));
+        await tester.pumpAndSettle();
 
         final errorBannerFinder = find.byKey(SettingsScreen.errorBannerKey);
         expect(errorBannerFinder, findsOneWidget);
-
-        final toggleErrorText = tester.widget<Text>(
+        final themeErrorText = tester.widget<Text>(
           find.descendant(of: errorBannerFinder, matching: find.byType(Text)),
         );
         expect(
-          toggleErrorText.data,
+          themeErrorText.data,
           l10n.localizeEngineError(EngineErrorCode.storageWriteFailed),
         );
-        expect(toggleErrorText.data, isNot(contains('EngineException')));
+        expect(themeErrorText.data, isNot(contains('EngineException')));
 
-        // Confirming reset surfaces the new localized error and does not show success SnackBar.
-        await tester.tap(find.byKey(SettingsScreen.resetDeviceIdButtonKey));
+        // Confirming reset surfaces the new localized error without showing success SnackBar.
+        final resetButtonFinder = find.byKey(
+          SettingsScreen.resetDeviceIdButtonKey,
+        );
+        await scrollTo(tester, resetButtonFinder);
+        await tester.tap(resetButtonFinder);
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(SettingsScreen.resetConfirmButtonKey));
         await tester.pumpAndSettle();
+
+        await scrollTo(tester, errorBannerFinder, delta: -250);
 
         final resetErrorText = tester.widget<Text>(
           find.descendant(of: errorBannerFinder, matching: find.byType(Text)),
@@ -264,23 +404,41 @@ class _InMemorySettingsController extends ElarabyAppController {
     required super.localeStore,
     required super.themeStore,
     required super.connectionController,
+    required Locale? initialLocale,
+    required ThemeMode initialThemeMode,
     required bool deviceIdAvailable,
     required bool initialSendDeviceId,
     required bool busy,
+    this.throwOnLocale,
+    this.throwOnTheme,
     this.throwOnToggle,
     this.throwOnReset,
-  }) : _deviceIdAvailable = deviceIdAvailable,
+  }) : _locale = initialLocale,
+       _themeMode = initialThemeMode,
+       _deviceIdAvailable = deviceIdAvailable,
        _sendDeviceId = initialSendDeviceId,
        _busy = busy;
 
+  Locale? _locale;
+  ThemeMode _themeMode;
   final bool _deviceIdAvailable;
   bool _sendDeviceId;
   final bool _busy;
+  final EngineException? throwOnLocale;
+  final EngineException? throwOnTheme;
   final EngineException? throwOnToggle;
   final EngineException? throwOnReset;
 
+  final List<Locale> localeCalls = <Locale>[];
+  final List<ThemeMode> themeCalls = <ThemeMode>[];
   final List<bool> toggleCalls = <bool>[];
   int resetCallCount = 0;
+
+  @override
+  Locale? get locale => _locale;
+
+  @override
+  ThemeMode get themeMode => _themeMode;
 
   @override
   bool get isDeviceIdAvailable => _deviceIdAvailable;
@@ -290,6 +448,26 @@ class _InMemorySettingsController extends ElarabyAppController {
 
   @override
   bool get isBusy => _busy;
+
+  @override
+  Future<void> setLocale(Locale locale) async {
+    localeCalls.add(locale);
+    if (throwOnLocale != null) {
+      throw throwOnLocale!;
+    }
+    _locale = locale;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setThemeMode(ThemeMode mode) async {
+    themeCalls.add(mode);
+    if (throwOnTheme != null) {
+      throw throwOnTheme!;
+    }
+    _themeMode = mode;
+    notifyListeners();
+  }
 
   @override
   Future<void> setSendDeviceIdWithSubscriptions(bool enabled) async {

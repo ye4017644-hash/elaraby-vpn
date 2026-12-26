@@ -1,16 +1,45 @@
 import 'dart:async';
 
 import 'package:elaraby_engine/models/models.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/app_info.dart';
 import 'core/elaraby_app_controller.dart';
 import 'l10n/app_localizations.dart';
 import 'l10n/error_code_l10n.dart';
 import 'screens/elaraby_shell.dart';
 import 'theme/elaraby_theme.dart';
 
+bool _thirdPartyLicensesRegistered = false;
+
+/// Registers open-source license notices for native VPN core dependencies
+/// (`libXray` and `Xray-core`) once per process.
+void registerThirdPartyLicenses() {
+  if (_thirdPartyLicensesRegistered) return;
+  _thirdPartyLicensesRegistered = true;
+
+  LicenseRegistry.addLicense(() {
+    return Stream<LicenseEntry>.fromIterable(const <LicenseEntry>[
+      LicenseEntryWithLineBreaks(
+        <String>['libXray'],
+        'MIT License\n\n'
+        'ELARABY VPN bundles Android native bindings from libXray.\n'
+        'Distributed under the terms of the MIT License.',
+      ),
+      LicenseEntryWithLineBreaks(
+        <String>['Xray-core'],
+        'Mozilla Public License Version 2.0 (MPL-2.0)\n\n'
+        'ELARABY VPN uses Xray-core as its underlying VPN protocol engine.\n'
+        'Distributed under the terms of the Mozilla Public License 2.0.',
+      ),
+    ]);
+  });
+}
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  registerThirdPartyLicenses();
   runApp(const ElarabyApp());
 }
 
@@ -45,6 +74,7 @@ class _ElarabyAppState extends State<ElarabyApp> {
   @override
   void initState() {
     super.initState();
+    registerThirdPartyLicenses();
     final injected = widget.controller;
     if (injected != null) {
       _attachController(injected, owns: false);
@@ -151,11 +181,11 @@ class _ElarabyAppState extends State<ElarabyApp> {
 
     return MaterialApp(
       onGenerateTitle: (BuildContext context) =>
-          AppLocalizations.of(context)?.appTitle ?? 'ELARABY VPN',
+          AppLocalizations.of(context)?.appTitle ?? AppInfo.appName,
       debugShowCheckedModeBanner: false,
       theme: ElarabyTheme.light(),
       darkTheme: ElarabyTheme.dark(),
-      themeMode: controller?.themeMode ?? ThemeMode.system,
+      themeMode: controller?.themeMode ?? ThemeMode.dark,
       locale: controller?.locale,
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -178,19 +208,12 @@ class _ElarabyAppState extends State<ElarabyApp> {
       );
     }
 
-    return const Scaffold(
-      body: Center(
-        child: CircularProgressIndicator(),
-      ),
-    );
+    return const Scaffold(body: Center(child: CircularProgressIndicator()));
   }
 }
 
 class _BootstrapErrorView extends StatelessWidget {
-  const _BootstrapErrorView({
-    required this.errorCode,
-    required this.onRetry,
-  });
+  const _BootstrapErrorView({required this.errorCode, required this.onRetry});
 
   final EngineErrorCode errorCode;
   final VoidCallback onRetry;
@@ -202,9 +225,7 @@ class _BootstrapErrorView extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.appTitle),
-      ),
+      appBar: AppBar(title: Text(l10n.appTitle)),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -214,11 +235,7 @@ class _BootstrapErrorView extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Icon(
-                  Icons.error_outline,
-                  size: 48,
-                  color: colorScheme.error,
-                ),
+                Icon(Icons.error_outline, size: 48, color: colorScheme.error),
                 const SizedBox(height: 16),
                 Text(
                   l10n.localizeEngineError(errorCode),

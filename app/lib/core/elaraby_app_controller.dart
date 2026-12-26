@@ -114,7 +114,7 @@ class ElarabyAppController extends ChangeNotifier {
   AppDeviceIdState? _deviceIdState;
   EngineConnectionState _connectionState;
   Locale? _locale;
-  ThemeMode _themeMode = ThemeMode.system;
+  ThemeMode _themeMode = ThemeMode.dark;
 
   bool _isInitialized = false;
   bool _isBusy = false;
@@ -268,9 +268,10 @@ class ElarabyAppController extends ChangeNotifier {
         _lastEngineError = EngineErrorCode.storageReadFailed;
       }
 
-      if (vaultLoadedSuccessfully && _deviceIdStore != null) {
+      final deviceIdStore = _deviceIdStore;
+      if (vaultLoadedSuccessfully && deviceIdStore != null) {
         try {
-          _deviceIdState = await _deviceIdStore!.load();
+          _deviceIdState = await deviceIdStore.load();
         } on EngineException catch (e) {
           _deviceIdState = null;
           _lastEngineError = e.code;

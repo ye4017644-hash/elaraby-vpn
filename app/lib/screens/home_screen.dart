@@ -4,7 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import '../core/elaraby_app_controller.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/error_code_l10n.dart';
+import '../theme/elaraby_theme.dart';
+import '../widgets/elaraby_logo.dart';
 import '../widgets/ltr_text.dart';
+import '../widgets/protocol_summary.dart';
 import '../widgets/smart_import_sheet.dart';
 
 /// Primary VPN home screen reflecting real [EngineConnectionState] from
@@ -35,7 +38,11 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  static const Color _connectedNeon = Color(0xFF10B981);
+  static const Color _transitionNeon = Color(0xFFF59E0B);
+
   bool _errorBannerDismissed = false;
+  bool _isPrimaryPressed = false;
   EngineConnectionStatus? _lastObservedStatus;
   EngineErrorCode? _lastObservedEngineError;
 
@@ -113,8 +120,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final message = switch (outcome) {
       ProfileImportOutcome() => l10n.importProfileSaved,
-      SubscriptionImportOutcome(:final result) =>
-        l10n.importSubscriptionSaved(result.importedCount),
+      SubscriptionImportOutcome(:final result) => l10n.importSubscriptionSaved(
+        result.importedCount,
+      ),
     };
 
     messenger
@@ -132,11 +140,19 @@ class _HomeScreenState extends State<HomeScreen> {
     };
   }
 
+  void _setPrimaryPressed(bool pressed) {
+    if (_isPrimaryPressed == pressed) return;
+    setState(() {
+      _isPrimaryPressed = pressed;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final tokens = ElarabyVisualTokens.of(context);
 
     return ListenableBuilder(
       listenable: widget.controller,
@@ -148,36 +164,49 @@ class _HomeScreenState extends State<HomeScreen> {
         final activeProfile = widget.controller.activeProfile;
         final errorMessage = _resolveErrorMessage(l10n, widget.controller);
 
-        final isTransitioning = status == EngineConnectionStatus.connecting ||
+        final isTransitioning =
+            status == EngineConnectionStatus.connecting ||
             status == EngineConnectionStatus.disconnecting;
         final isConnected = status == EngineConnectionStatus.connected;
         final canTapPrimary =
             !isTransitioning && (isConnected || activeProfile != null);
 
-        final (Color pillBg, Color pillFg, IconData statusIcon) =
-            switch (status) {
+        final (
+          Color pillBg,
+          Color pillFg,
+          IconData statusIcon,
+          Color glowColor,
+          double glowIntensity,
+        ) = switch (status) {
           EngineConnectionStatus.connected => (
-              colorScheme.primaryContainer,
-              colorScheme.onPrimaryContainer,
-              Icons.shield_outlined,
-            ),
+            _connectedNeon.withAlpha(32),
+            _connectedNeon,
+            Icons.shield_outlined,
+            _connectedNeon,
+            1.0,
+          ),
           EngineConnectionStatus.connecting ||
-          EngineConnectionStatus.disconnecting =>
-            (
-              colorScheme.tertiaryContainer,
-              colorScheme.onTertiaryContainer,
-              Icons.sync,
-            ),
+          EngineConnectionStatus.disconnecting => (
+            colorScheme.tertiaryContainer,
+            colorScheme.onTertiaryContainer,
+            Icons.sync,
+            _transitionNeon,
+            0.75,
+          ),
           EngineConnectionStatus.error => (
-              colorScheme.errorContainer,
-              colorScheme.onErrorContainer,
-              Icons.error_outline,
-            ),
+            colorScheme.errorContainer,
+            colorScheme.onErrorContainer,
+            Icons.error_outline,
+            tokens.errorAccent,
+            0.65,
+          ),
           EngineConnectionStatus.disconnected => (
-              colorScheme.surfaceContainerHighest,
-              colorScheme.onSurfaceVariant,
-              Icons.shield_outlined,
-            ),
+            colorScheme.surfaceContainerHighest,
+            colorScheme.onSurfaceVariant,
+            Icons.shield_outlined,
+            tokens.accent,
+            activeProfile != null ? 0.45 : 0.0,
+          ),
         };
 
         final primaryButtonLabel = switch (status) {
@@ -185,13 +214,23 @@ class _HomeScreenState extends State<HomeScreen> {
           EngineConnectionStatus.connecting => l10n.homeStatusConnecting,
           EngineConnectionStatus.disconnecting => l10n.homeStatusDisconnecting,
           EngineConnectionStatus.disconnected ||
-          EngineConnectionStatus.error =>
-            l10n.homeConnect,
+          EngineConnectionStatus.error => l10n.homeConnect,
         };
+
+        final buttonShadows = glowIntensity > 0
+            ? tokens.glowFor(glowColor, intensity: glowIntensity)
+            : const <BoxShadow>[];
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(l10n.appTitle),
+            title: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const ElarabyLogo(size: 26),
+                const SizedBox(width: 10),
+                Text(l10n.appTitle),
+              ],
+            ),
           ),
           body: SafeArea(
             child: ListView(
@@ -205,7 +244,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 16),
                 ],
                 Center(
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 8,
@@ -213,6 +254,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     decoration: BoxDecoration(
                       color: pillBg,
                       borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: glowColor.withAlpha(isConnected ? 120 : 60),
+                      ),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -233,58 +277,100 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 28),
                 Center(
-                  child: SizedBox(
-                    width: 196,
-                    height: 196,
-                    child: FilledButton(
-                      key: HomeScreen.connectButtonKey,
-                      onPressed: canTapPrimary ? _handlePrimaryAction : null,
-                      style: FilledButton.styleFrom(
-                        shape: const CircleBorder(),
-                        backgroundColor: isConnected
-                            ? colorScheme.errorContainer
-                            : colorScheme.primary,
-                        foregroundColor: isConnected
-                            ? colorScheme.onErrorContainer
-                            : colorScheme.onPrimary,
-                        padding: const EdgeInsets.all(20),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          if (isTransitioning)
-                            SizedBox(
-                              width: 36,
-                              height: 36,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 3,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            )
-                          else
-                            Icon(
-                              Icons.power_settings_new_rounded,
-                              size: 44,
-                              color: canTapPrimary
-                                  ? (isConnected
-                                      ? colorScheme.onErrorContainer
-                                      : colorScheme.onPrimary)
-                                  : colorScheme.onSurfaceVariant,
+                  child: Listener(
+                    onPointerDown: canTapPrimary
+                        ? (_) => _setPrimaryPressed(true)
+                        : null,
+                    onPointerUp: (_) => _setPrimaryPressed(false),
+                    onPointerCancel: (_) => _setPrimaryPressed(false),
+                    child: AnimatedScale(
+                      scale: _isPrimaryPressed && canTapPrimary ? 0.96 : 1.0,
+                      duration: const Duration(milliseconds: 120),
+                      curve: Curves.easeOutCubic,
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 280),
+                        curve: Curves.easeOutCubic,
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: glowColor.withAlpha(
+                              isConnected ? 180 : (canTapPrimary ? 95 : 40),
                             ),
-                          const SizedBox(height: 12),
-                          Text(
-                            primaryButtonLabel,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: canTapPrimary
-                                  ? (isConnected
-                                      ? colorScheme.onErrorContainer
-                                      : colorScheme.onPrimary)
-                                  : colorScheme.onSurfaceVariant,
+                            width: isConnected ? 2.0 : 1.5,
+                          ),
+                          boxShadow: buttonShadows,
+                        ),
+                        child: SizedBox(
+                          width: 196,
+                          height: 196,
+                          child: FilledButton(
+                            key: HomeScreen.connectButtonKey,
+                            onPressed: canTapPrimary
+                                ? _handlePrimaryAction
+                                : null,
+                            style: FilledButton.styleFrom(
+                              shape: const CircleBorder(),
+                              backgroundColor: isConnected
+                                  ? colorScheme.errorContainer
+                                  : colorScheme.primary,
+                              foregroundColor: isConnected
+                                  ? colorScheme.onErrorContainer
+                                  : colorScheme.onPrimary,
+                              padding: const EdgeInsets.all(20),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 200),
+                                  child: isTransitioning
+                                      ? SizedBox(
+                                          key: const ValueKey<String>(
+                                            'home_primary_spinner',
+                                          ),
+                                          width: 36,
+                                          height: 36,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 3,
+                                            color: colorScheme.onSurfaceVariant,
+                                          ),
+                                        )
+                                      : Icon(
+                                          Icons.power_settings_new_rounded,
+                                          key: ValueKey<bool>(isConnected),
+                                          size: 44,
+                                          color: canTapPrimary
+                                              ? (isConnected
+                                                    ? colorScheme
+                                                          .onErrorContainer
+                                                    : colorScheme.onPrimary)
+                                              : colorScheme.onSurfaceVariant,
+                                        ),
+                                ),
+                                const SizedBox(height: 12),
+                                AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 180),
+                                  child: Text(
+                                    primaryButtonLabel,
+                                    key: ValueKey<String>(primaryButtonLabel),
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                          color: canTapPrimary
+                                              ? (isConnected
+                                                    ? colorScheme
+                                                          .onErrorContainer
+                                                    : colorScheme.onPrimary)
+                                              : colorScheme.onSurfaceVariant,
+                                        ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -293,6 +379,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (activeProfile != null)
                   _ActiveProfileCard(
                     profile: activeProfile,
+                    isConnected: isConnected,
                     onTap: widget.onOpenProfiles,
                   )
                 else
@@ -312,21 +399,34 @@ class _HomeScreenState extends State<HomeScreen> {
 class _ActiveProfileCard extends StatelessWidget {
   const _ActiveProfileCard({
     required this.profile,
+    required this.isConnected,
     required this.onTap,
   });
 
   final Profile profile;
+  final bool isConnected;
   final VoidCallback? onTap;
+
+  static const Color _connectedBorder = Color(0xFF10B981);
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final tokens = ElarabyVisualTokens.of(context);
+
+    final borderColor = isConnected
+        ? _connectedBorder.withAlpha(135)
+        : tokens.accent.withAlpha(70);
 
     return Card(
       key: HomeScreen.activeProfileCardKey,
       clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: borderColor, width: 1.2),
+      ),
       child: InkWell(
         onTap: onTap,
         child: Padding(
@@ -340,7 +440,9 @@ class _ActiveProfileCard extends StatelessWidget {
                     Text(
                       l10n.homeActiveProfileLabel,
                       style: theme.textTheme.labelMedium?.copyWith(
-                        color: colorScheme.primary,
+                        color: isConnected
+                            ? _connectedBorder
+                            : colorScheme.primary,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -354,35 +456,23 @@ class _ActiveProfileCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 8),
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: <Widget>[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colorScheme.secondaryContainer,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: LtrText(
-                            profile.protocol.name.toUpperCase(),
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colorScheme.onSecondaryContainer,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                        ProtocolSummaryBadge(
+                          profile: profile,
+                          compact: true,
+                          accentColor: isConnected ? _connectedBorder : null,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: LtrText(
-                            '${profile.server}:${profile.port}',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                        LtrText(
+                          '${profile.server}:${profile.port}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),
@@ -390,10 +480,7 @@ class _ActiveProfileCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Icon(
-                Icons.chevron_right,
-                color: colorScheme.onSurfaceVariant,
-              ),
+              Icon(Icons.chevron_right, color: colorScheme.onSurfaceVariant),
             ],
           ),
         ),
@@ -465,10 +552,7 @@ class _NoActiveProfileCard extends StatelessWidget {
 }
 
 class _HomeErrorBanner extends StatelessWidget {
-  const _HomeErrorBanner({
-    required this.message,
-    required this.onDismiss,
-  });
+  const _HomeErrorBanner({required this.message, required this.onDismiss});
 
   final String message;
   final VoidCallback onDismiss;
@@ -478,6 +562,7 @@ class _HomeErrorBanner extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final tokens = ElarabyVisualTokens.of(context);
 
     return Container(
       key: HomeScreen.errorBannerKey,
@@ -485,6 +570,7 @@ class _HomeErrorBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: colorScheme.errorContainer,
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tokens.errorAccent.withAlpha(110)),
       ),
       child: Row(
         children: <Widget>[

@@ -75,7 +75,7 @@ void main() {
 
   group('SmartImportSheet', () {
     testWidgets(
-      'Arabic RTL previews single VLESS profile with protocol and host:port strictly LTR and fires onImported',
+      'Arabic RTL previews single VLESS profile with protocol summary and host:port strictly LTR and fires onImported',
       (WidgetTester tester) async {
         final controller = buildController();
         SmartImportOutcome? capturedOutcome;
@@ -105,9 +105,8 @@ void main() {
         await tester.pump();
 
         expect(find.text('NL-Reality'), findsOneWidget);
-        expect(find.text('VLESS'), findsOneWidget);
+        expect(find.text('VLESS \u00B7 TCP \u00B7 REALITY'), findsOneWidget);
         expect(find.text('vless.example.com:443'), findsOneWidget);
-        expect(find.byKey(SmartImportSheet.hysteria2WarningKey), findsNothing);
         expect(
           find.byKey(SmartImportSheet.subscriptionNameFieldKey),
           findsNothing,
@@ -127,7 +126,7 @@ void main() {
           TextDirection.ltr,
         );
 
-        final protocolTextFinder = find.text('VLESS');
+        final protocolTextFinder = find.text('VLESS \u00B7 TCP \u00B7 REALITY');
         expect(
           find.ancestor(of: protocolTextFinder, matching: find.byType(LtrText)),
           findsOneWidget,
@@ -152,7 +151,7 @@ void main() {
     );
 
     testWidgets(
-      'Hysteria2 profile shows localized warning banner, remains saveable, and fires onImported',
+      'Hysteria2 profile previews QUIC/TLS summary without unsupported warning and fires onImported',
       (WidgetTester tester) async {
         final controller = buildController();
         SmartImportOutcome? capturedOutcome;
@@ -179,12 +178,8 @@ void main() {
           tester.element(find.byType(SmartImportSheet)),
         )!;
 
-        expect(
-          find.byKey(SmartImportSheet.hysteria2WarningKey),
-          findsOneWidget,
-        );
-        expect(find.text(l10n.importHysteria2Warning), findsOneWidget);
-        expect(find.text('HYSTERIA2'), findsOneWidget);
+        expect(find.text(l10n.importHysteria2Warning), findsNothing);
+        expect(find.text('HYSTERIA2 \u00B7 QUIC \u00B7 TLS'), findsOneWidget);
         expect(find.text('hy2.example.com:443'), findsOneWidget);
 
         final submitFinder = find.byKey(SmartImportSheet.submitButtonKey);

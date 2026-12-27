@@ -7,6 +7,7 @@ const Set<String> _xrayProxyProtocols = <String>{
   'vmess',
   'trojan',
   'shadowsocks',
+  'hysteria',
 };
 
 class XrayConfigValidator {
@@ -121,6 +122,7 @@ class XrayConfigValidator {
       );
     }
 
+    final streamSettings = outbound['streamSettings'];
     switch (protocol) {
       case 'vless':
       case 'vmess':
@@ -132,9 +134,11 @@ class XrayConfigValidator {
       case 'shadowsocks':
         _validateShadowsocksSettings(settings);
         break;
+      case 'hysteria':
+        _validateHysteriaSettings(settings, streamSettings);
+        break;
     }
 
-    final streamSettings = outbound['streamSettings'];
     if (streamSettings != null) {
       if (streamSettings is! Map) {
         throw const EngineException(
@@ -263,6 +267,64 @@ class XrayConfigValidator {
           field: 'password',
         );
       }
+    }
+  }
+
+  void _validateHysteriaSettings(
+    Map<dynamic, dynamic> settings,
+    Object? streamSettings,
+  ) {
+    if (settings['version'] != 2) {
+      throw const EngineException(
+        EngineErrorCode.invalidConfig,
+        field: 'version',
+      );
+    }
+    _validateServerAndPort(settings);
+
+    if (streamSettings is! Map) {
+      throw const EngineException(
+        EngineErrorCode.invalidConfig,
+        field: 'streamSettings',
+      );
+    }
+
+    if (streamSettings['network'] != 'hysteria') {
+      throw const EngineException(
+        EngineErrorCode.invalidConfig,
+        field: 'network',
+      );
+    }
+
+    if (streamSettings['security'] != 'tls') {
+      throw const EngineException(
+        EngineErrorCode.unsupportedSecurity,
+        field: 'security',
+      );
+    }
+
+    final hysteriaSettings = streamSettings['hysteriaSettings'];
+    if (hysteriaSettings is! Map || hysteriaSettings['version'] != 2) {
+      throw const EngineException(
+        EngineErrorCode.invalidConfig,
+        field: 'hysteriaSettings',
+      );
+    }
+
+    final auth = hysteriaSettings['auth'];
+    if (auth is! String || auth.trim().isEmpty) {
+      throw const EngineException(
+        EngineErrorCode.missingRequiredField,
+        field: 'password',
+      );
+    }
+
+    final finalmask = streamSettings['finalmask'];
+    if (finalmask != null && finalmask is! Map) {
+      throw const EngineException(
+        EngineErrorCode.invalidConfig,
+        field: 'finalmask',
+      );
     }
   }
 

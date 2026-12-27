@@ -161,6 +161,98 @@ Map<String, dynamic> buildXrayShadowsocksOutbound(
   return outbound;
 }
 
+Map<String, dynamic> buildXrayHysteria2Outbound(
+  Profile profile, {
+  required String tag,
+}) {
+  final (server, port) = validateOutboundEndpoint(profile);
+  final password = preserveIfNotBlank(profile.password);
+  if (password == null) {
+    throw const EngineException(
+      EngineErrorCode.missingRequiredField,
+      field: 'password',
+    );
+  }
+
+  if (profile.security != SecurityType.tls) {
+    throw const EngineException(
+      EngineErrorCode.unsupportedSecurity,
+      field: 'security',
+    );
+  }
+
+  final obfsType = nullIfEmpty(profile.obfsType)?.toLowerCase();
+  String? obfsPassword;
+  if (obfsType != null) {
+    if (obfsType != 'salamander') {
+      throw const EngineException(
+        EngineErrorCode.unsupportedFeature,
+        field: 'obfs',
+      );
+    }
+    obfsPassword = preserveIfNotBlank(profile.obfsPassword);
+    if (obfsPassword == null) {
+      throw const EngineException(
+        EngineErrorCode.missingRequiredField,
+        field: 'obfsPassword',
+      );
+    }
+  }
+
+  final tls = <String, dynamic>{};
+  final sni = nullIfEmpty(profile.sni);
+  if (sni != null) {
+    tls['serverName'] = sni;
+  }
+  if (profile.allowInsecure) {
+    tls['allowInsecure'] = true;
+  }
+  final alpn = profile.alpn
+      .map((item) => item.trim())
+      .where((item) => item.isNotEmpty)
+      .toList(growable: false);
+  tls['alpn'] = alpn.isNotEmpty ? alpn : <String>['h3'];
+
+  final fingerprint = nullIfEmpty(profile.fingerprint);
+  if (fingerprint != null) {
+    tls['fingerprint'] = fingerprint;
+  }
+
+  final streamSettings = <String, dynamic>{
+    'network': 'hysteria',
+    'security': 'tls',
+    'hysteriaSettings': <String, dynamic>{
+      'version': 2,
+      'auth': password,
+    },
+    'tlsSettings': tls,
+  };
+
+  if (obfsType == 'salamander' && obfsPassword != null) {
+    streamSettings['finalmask'] = <String, dynamic>{
+      'udp': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'type': 'salamander',
+          'settings': <String, dynamic>{
+            'password': obfsPassword,
+          },
+        },
+      ],
+    };
+  }
+
+  return <String, dynamic>{
+    'tag': tag,
+    'protocol': 'hysteria',
+    'settings': <String, dynamic>{
+      'version': 2,
+      'address': server,
+      'port': port,
+    },
+    'streamSettings': streamSettings,
+  };
+}
+
 Map<String, dynamic> buildXrayStreamSettings(
   Profile profile, {
   bool allowReality = true,

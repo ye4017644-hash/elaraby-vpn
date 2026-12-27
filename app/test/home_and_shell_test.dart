@@ -9,6 +9,7 @@ import 'package:elaraby_app/screens/elaraby_shell.dart';
 import 'package:elaraby_app/screens/home_screen.dart';
 import 'package:elaraby_app/screens/settings_screen.dart';
 import 'package:elaraby_app/theme/elaraby_theme.dart';
+import 'package:elaraby_app/widgets/elaraby_logo.dart';
 import 'package:elaraby_app/widgets/ltr_text.dart';
 import 'package:elaraby_app/widgets/smart_import_sheet.dart';
 import 'package:elaraby_engine/models/models.dart';
@@ -26,6 +27,8 @@ void main() {
     required VpnProtocol protocol,
     required String server,
     required int port,
+    TransportType transport = TransportType.tcp,
+    SecurityType security = SecurityType.none,
   }) {
     return Profile(
       id: id,
@@ -33,6 +36,8 @@ void main() {
       protocol: protocol,
       server: server,
       port: port,
+      transport: transport,
+      security: security,
       source: ProfileSource.uri,
       createdAt: fixedTime,
       updatedAt: fixedTime,
@@ -44,6 +49,7 @@ void main() {
     String? activeProfileId,
     EngineConnectionState? initialConnectionState,
     EngineErrorCode? initialEngineError,
+    EngineErrorCode? connectError,
   }) {
     final keyManager = StorageKeyManager(
       wrappedKeyStore: AtomicFileStore('in_memory_unused.key'),
@@ -74,6 +80,7 @@ void main() {
       initialConnectionState:
           initialConnectionState ?? EngineConnectionState.disconnected(),
       initialEngineError: initialEngineError,
+      connectError: connectError,
     );
     addTearDown(controller.dispose);
     return controller;
@@ -99,6 +106,7 @@ void main() {
           protocol: VpnProtocol.vless,
           server: 'nl.example.com',
           port: 443,
+          security: SecurityType.reality,
         );
         final controller = buildController(
           profiles: <Profile>[profile],
@@ -117,6 +125,8 @@ void main() {
         )!;
         final statusFinder = find.byKey(HomeScreen.statusLabelKey);
         final buttonFinder = find.byKey(HomeScreen.connectButtonKey);
+
+        expect(find.byType(ElarabyLogo), findsOneWidget);
 
         // 1. Disconnected
         expect(
@@ -187,6 +197,7 @@ void main() {
         protocol: VpnProtocol.trojan,
         server: 'de.example.com',
         port: 443,
+        security: SecurityType.tls,
       );
       final controller = buildController(
         profiles: <Profile>[profile],
@@ -220,7 +231,7 @@ void main() {
     });
 
     testWidgets(
-      'Hysteria2 connect displays localized unsupportedProtocol error and never renders stale error when connected',
+      'connect failure displays localized error without leakage and never renders stale error when connected',
       (WidgetTester tester) async {
         final hy2Profile = makeProfile(
           id: 'p_hy2',
@@ -228,10 +239,12 @@ void main() {
           protocol: VpnProtocol.hysteria2,
           server: 'hy2.example.com',
           port: 443,
+          security: SecurityType.tls,
         );
         final controller = buildController(
           profiles: <Profile>[hy2Profile],
           activeProfileId: hy2Profile.id,
+          connectError: EngineErrorCode.runtimeStartFailed,
         );
 
         await tester.pumpWidget(
@@ -245,6 +258,8 @@ void main() {
           tester.element(find.byType(HomeScreen)),
         )!;
 
+        expect(find.text('HYSTERIA2 \u00B7 QUIC \u00B7 TLS'), findsOneWidget);
+
         await tester.tap(find.byKey(HomeScreen.connectButtonKey));
         await tester.pump();
 
@@ -255,14 +270,14 @@ void main() {
         final bannerText = tester.widget<Text>(
           find.descendant(of: bannerFinder, matching: find.byType(Text)),
         );
-        expect(bannerText.data, l10n.errorUnsupportedProtocol);
+        expect(bannerText.data, l10n.errorRuntimeStartFailed);
         expect(bannerText.data, isNot(contains('Exception')));
         expect(bannerText.data, isNot(contains('hy2.example.com')));
 
         // Even if lastEngineError remains set while connected, banner must not render.
         controller.setConnectionState(
           EngineConnectionState.connected(hy2Profile.id),
-          lastEngineError: EngineErrorCode.unsupportedProtocol,
+          lastEngineError: EngineErrorCode.runtimeStartFailed,
         );
         await tester.pump();
 
@@ -317,7 +332,7 @@ void main() {
     );
 
     testWidgets(
-      'Arabic RTL renders active profile protocol and host:port strictly LTR',
+      'Arabic RTL renders active profile protocol summary and host:port strictly LTR',
       (WidgetTester tester) async {
         final profile = makeProfile(
           id: 'p_rtl',
@@ -325,6 +340,8 @@ void main() {
           protocol: VpnProtocol.vless,
           server: 'rtl.example.com',
           port: 443,
+          transport: TransportType.tcp,
+          security: SecurityType.reality,
         );
         final controller = buildController(
           profiles: <Profile>[profile],
@@ -344,7 +361,7 @@ void main() {
         );
         expect(find.text('خادم سريع'), findsOneWidget);
 
-        final protoFinder = find.text('VLESS');
+        final protoFinder = find.text('VLESS \u00B7 TCP \u00B7 REALITY');
         expect(protoFinder, findsOneWidget);
         expect(
           find.ancestor(of: protoFinder, matching: find.byType(LtrText)),
@@ -383,6 +400,7 @@ void main() {
           protocol: VpnProtocol.vless,
           server: 'nl.example.com',
           port: 443,
+          security: SecurityType.reality,
         );
         final controller = buildController(
           profiles: <Profile>[profile],
@@ -444,12 +462,14 @@ class _InMemoryHomeController extends ElarabyAppController {
     String? initialActiveProfileId,
     required EngineConnectionState initialConnectionState,
     EngineErrorCode? initialEngineError,
+    this.connectError,
   }) : _profiles = List<Profile>.of(initialProfiles),
        _activeProfileId = initialActiveProfileId,
        _state = initialConnectionState,
        _engineError = initialEngineError;
 
   final List<Profile> _profiles;
+  final EngineErrorCode? connectError;
   String? _activeProfileId;
   EngineConnectionState _state;
   EngineErrorCode? _engineError;
@@ -506,11 +526,12 @@ class _InMemoryHomeController extends ElarabyAppController {
     if (profile == null) return;
     connectCallCount++;
 
-    if (profile.protocol == VpnProtocol.hysteria2) {
-      _engineError = EngineErrorCode.unsupportedProtocol;
+    final failure = connectError;
+    if (failure != null) {
+      _engineError = failure;
       _fetchError = null;
       _state = EngineConnectionState.error(
-        EngineErrorCode.unsupportedProtocol,
+        failure,
         activeProfileId: profile.id,
       );
       notifyListeners();

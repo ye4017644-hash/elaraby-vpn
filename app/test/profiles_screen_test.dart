@@ -34,6 +34,8 @@ void main() {
     required VpnProtocol protocol,
     required String server,
     required int port,
+    TransportType transport = TransportType.tcp,
+    SecurityType security = SecurityType.none,
     String? subscriptionId,
   }) {
     return Profile(
@@ -42,6 +44,8 @@ void main() {
       protocol: protocol,
       server: server,
       port: port,
+      transport: transport,
+      security: security,
       source: subscriptionId == null
           ? ProfileSource.uri
           : ProfileSource.subscription,
@@ -107,10 +111,7 @@ void main() {
     return controller;
   }
 
-  Widget wrapScreen({
-    required Locale locale,
-    required Widget child,
-  }) {
+  Widget wrapScreen({required Locale locale, required Widget child}) {
     return MaterialApp(
       locale: locale,
       supportedLocales: AppLocalizations.supportedLocales,
@@ -180,7 +181,7 @@ void main() {
     );
 
     testWidgets(
-      'Arabic RTL groups subscriptions and manual profiles with protocol and host:port strictly LTR',
+      'Arabic RTL groups subscriptions and manual profiles with protocol summary and host:port strictly LTR',
       (WidgetTester tester) async {
         final subProfile1 = makeProfile(
           id: 'p_sub_1',
@@ -188,6 +189,8 @@ void main() {
           protocol: VpnProtocol.vless,
           server: 'nl.example.com',
           port: 443,
+          transport: TransportType.tcp,
+          security: SecurityType.reality,
           subscriptionId: 'sub_1',
         );
         final subProfile2 = makeProfile(
@@ -196,6 +199,8 @@ void main() {
           protocol: VpnProtocol.trojan,
           server: 'de.example.com',
           port: 8443,
+          transport: TransportType.tcp,
+          security: SecurityType.tls,
           subscriptionId: 'sub_1',
         );
         final manualProfile = makeProfile(
@@ -250,17 +255,23 @@ void main() {
           findsNothing,
         );
 
-        // Verify technical protocol badge and host:port are strictly LTR via LtrText.
+        // Verify technical protocol summary badge and host:port are strictly LTR via LtrText.
         final hostFinder = find.text('nl.example.com:443');
         expect(hostFinder, findsOneWidget);
         expect(
           find.ancestor(of: hostFinder, matching: find.byType(LtrText)),
           findsOneWidget,
         );
-        expect(Directionality.of(tester.element(hostFinder)), TextDirection.ltr);
-        expect(tester.widget<Text>(hostFinder).textDirection, TextDirection.ltr);
+        expect(
+          Directionality.of(tester.element(hostFinder)),
+          TextDirection.ltr,
+        );
+        expect(
+          tester.widget<Text>(hostFinder).textDirection,
+          TextDirection.ltr,
+        );
 
-        final protoFinder = find.text('VLESS');
+        final protoFinder = find.text('VLESS \u00B7 TCP \u00B7 REALITY');
         expect(protoFinder, findsOneWidget);
         expect(
           find.ancestor(of: protoFinder, matching: find.byType(LtrText)),
@@ -269,6 +280,13 @@ void main() {
         expect(
           Directionality.of(tester.element(protoFinder)),
           TextDirection.ltr,
+        );
+
+        final ssProtoFinder = find.text('SHADOWSOCKS \u00B7 TCP');
+        expect(ssProtoFinder, findsOneWidget);
+        expect(
+          find.ancestor(of: ssProtoFinder, matching: find.byType(LtrText)),
+          findsOneWidget,
         );
       },
     );
@@ -354,7 +372,9 @@ void main() {
         )!;
 
         // Open dialog and cancel -> profile remains.
-        await tester.tap(find.byKey(ProfilesScreen.profileDeleteButtonKey(p1.id)));
+        await tester.tap(
+          find.byKey(ProfilesScreen.profileDeleteButtonKey(p1.id)),
+        );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
 
@@ -371,7 +391,9 @@ void main() {
         expect(controller.profiles, hasLength(1));
 
         // Open dialog and confirm -> profile deleted, empty state shown.
-        await tester.tap(find.byKey(ProfilesScreen.profileDeleteButtonKey(p1.id)));
+        await tester.tap(
+          find.byKey(ProfilesScreen.profileDeleteButtonKey(p1.id)),
+        );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
 
@@ -452,7 +474,9 @@ void main() {
         await tester.pump(const Duration(milliseconds: 200));
 
         expect(controller.subscriptions, isEmpty);
-        expect(controller.profiles.map((p) => p.id), <String>[manualProfile.id]);
+        expect(controller.profiles.map((p) => p.id), <String>[
+          manualProfile.id,
+        ]);
         expect(find.text('Primary Sub'), findsNothing);
         expect(find.text('Keep Me'), findsOneWidget);
       },
@@ -521,7 +545,9 @@ void main() {
         expect(
           tester
               .widget<IconButton>(
-                find.byKey(ProfilesScreen.profileDeleteButtonKey(subProfile.id)),
+                find.byKey(
+                  ProfilesScreen.profileDeleteButtonKey(subProfile.id),
+                ),
               )
               .onPressed,
           isNull,
@@ -540,10 +566,7 @@ void main() {
         expect(errorBannerFinder, findsOneWidget);
 
         final errorTextWidget = tester.widget<Text>(
-          find.descendant(
-            of: errorBannerFinder,
-            matching: find.byType(Text),
-          ),
+          find.descendant(of: errorBannerFinder, matching: find.byType(Text)),
         );
         expect(errorTextWidget.data, l10n.errorSubscriptionFetchFailed);
         expect(errorTextWidget.data, isNot(contains('secret-sub-host')));
@@ -573,16 +596,16 @@ class _InMemoryProfilesController extends ElarabyAppController {
     List<Subscription> initialSubscriptions = const <Subscription>[],
     String? initialActiveProfileId,
     Future<SubscriptionImportResult> Function(String subscriptionId)? onRefresh,
-  })  : _profiles = List<Profile>.of(initialProfiles),
-        _subscriptions = List<Subscription>.of(initialSubscriptions),
-        _activeProfileId = initialActiveProfileId,
-        _onRefresh = onRefresh;
+  }) : _profiles = List<Profile>.of(initialProfiles),
+       _subscriptions = List<Subscription>.of(initialSubscriptions),
+       _activeProfileId = initialActiveProfileId,
+       _onRefresh = onRefresh;
 
   final List<Profile> _profiles;
   final List<Subscription> _subscriptions;
   String? _activeProfileId;
   final Future<SubscriptionImportResult> Function(String subscriptionId)?
-      _onRefresh;
+  _onRefresh;
 
   @override
   List<Profile> get profiles => List<Profile>.unmodifiable(_profiles);

@@ -5,7 +5,9 @@ import '../core/elaraby_app_controller.dart';
 import '../core/subscription_fetcher.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/error_code_l10n.dart';
+import '../theme/elaraby_theme.dart';
 import '../widgets/ltr_text.dart';
+import '../widgets/protocol_summary.dart';
 import '../widgets/smart_import_sheet.dart';
 
 /// Displays saved subscriptions (with refresh and cascade-delete actions) and
@@ -307,8 +309,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                           isRefreshing: _refreshingSubscriptionIds.contains(
                             subscription.id,
                           ),
-                          formattedLastUpdated: subscription.lastUpdatedAt !=
-                                  null
+                          formattedLastUpdated:
+                              subscription.lastUpdatedAt != null
                               ? _formatLocalTimestamp(
                                   subscription.lastUpdatedAt!,
                                 )
@@ -384,10 +386,7 @@ class _EmptyProfilesView extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               if (errorMessage != null) ...<Widget>[
-                _ErrorBanner(
-                  message: errorMessage!,
-                  onDismiss: onDismissError,
-                ),
+                _ErrorBanner(message: errorMessage!, onDismiss: onDismissError),
                 const SizedBox(height: 24),
               ],
               Icon(
@@ -478,8 +477,8 @@ class _SubscriptionGroupCard extends StatelessWidget {
     final subtitleText = isRefreshing
         ? l10n.profilesRefreshing
         : formattedLastUpdated != null
-            ? l10n.profilesLastUpdated('\u2066$formattedLastUpdated\u2069')
-            : l10n.profilesNeverUpdated;
+        ? l10n.profilesLastUpdated('\u2066$formattedLastUpdated\u2069')
+        : l10n.profilesNeverUpdated;
 
     return Card(
       key: ProfilesScreen.subscriptionCardKey(subscription.id),
@@ -608,8 +607,9 @@ class _ProfileRow extends StatelessWidget {
                   ? Icons.radio_button_checked
                   : Icons.radio_button_unchecked,
               size: 20,
-              color:
-                  isActive ? colorScheme.primary : colorScheme.onSurfaceVariant,
+              color: isActive
+                  ? colorScheme.primary
+                  : colorScheme.onSurfaceVariant,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -622,8 +622,9 @@ class _ProfileRow extends StatelessWidget {
                         child: Text(
                           profile.name,
                           style: theme.textTheme.bodyLarge?.copyWith(
-                            fontWeight:
-                                isActive ? FontWeight.w600 : FontWeight.w500,
+                            fontWeight: isActive
+                                ? FontWeight.w600
+                                : FontWeight.w500,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -653,35 +654,19 @@ class _ProfileRow extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: <Widget>[
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
+                      ProtocolSummaryBadge(profile: profile, compact: true),
+                      LtrText(
+                        '${profile.server}:${profile.port}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
                         ),
-                        decoration: BoxDecoration(
-                          color: colorScheme.secondaryContainer,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: LtrText(
-                          profile.protocol.name.toUpperCase(),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: colorScheme.onSecondaryContainer,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: LtrText(
-                          '${profile.server}:${profile.port}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
@@ -702,10 +687,7 @@ class _ProfileRow extends StatelessWidget {
 }
 
 class _ErrorBanner extends StatelessWidget {
-  const _ErrorBanner({
-    required this.message,
-    required this.onDismiss,
-  });
+  const _ErrorBanner({required this.message, required this.onDismiss});
 
   final String message;
   final VoidCallback onDismiss;
@@ -715,6 +697,7 @@ class _ErrorBanner extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final tokens = ElarabyVisualTokens.of(context);
 
     return Container(
       key: ProfilesScreen.errorBannerKey,
@@ -722,6 +705,7 @@ class _ErrorBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: colorScheme.errorContainer,
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tokens.errorAccent.withAlpha(110)),
       ),
       child: Row(
         children: <Widget>[

@@ -60,10 +60,7 @@ class XrayConfigGenerator {
       case VpnProtocol.shadowsocks:
         return buildXrayShadowsocksOutbound(profile, tag: normalizedTag);
       case VpnProtocol.hysteria2:
-        throw const EngineException(
-          EngineErrorCode.unsupportedProtocol,
-          field: 'protocol',
-        );
+        return buildXrayHysteria2Outbound(profile, tag: normalizedTag);
     }
   }
 

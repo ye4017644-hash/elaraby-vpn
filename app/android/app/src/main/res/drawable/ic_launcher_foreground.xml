@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 8-pointed geometric star (outer radius 29 inside 66dp safe zone) -->
+    <path
+        android:pathData="M83,54 L74.51,62.5 L74.51,74.51 L62.5,74.51 L54,83 L45.5,74.51 L33.49,74.51 L33.49,62.5 L25,54 L33.49,45.5 L33.49,33.49 L45.5,33.49 L54,25 L62.5,33.49 L74.51,33.49 L74.51,45.5 Z"
+        android:strokeColor="#B438BDF8"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.6">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="83"
+                android:endY="83"
+                android:startX="25"
+                android:startY="25"
+                android:type="linear">
+                <item
+                    android:color="#FF38BDF8"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF2563EB"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Inner dark octagon cutout -->
+    <path
+        android:fillColor="#E60B1120"
+        android:pathData="M67.93,59.77 L59.77,67.93 L48.23,67.93 L40.07,59.77 L40.07,48.23 L48.23,40.07 L59.77,40.07 L67.93,48.23 Z"
+        android:strokeColor="#9638BDF8"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.2" />
+
+    <!-- Center diamond node -->
+    <path
+        android:fillColor="#FFE0F2FE"
+        android:pathData="M60.09,54 L54,60.09 L47.91,54 L54,47.91 Z" />
+</vector>

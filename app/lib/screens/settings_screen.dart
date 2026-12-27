@@ -6,6 +6,7 @@ import '../core/elaraby_app_controller.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/error_code_l10n.dart';
 import '../theme/elaraby_theme.dart';
+import '../widgets/elaraby_logo.dart';
 import '../widgets/ltr_text.dart';
 
 /// Full Settings screen for ELARABY VPN:
@@ -210,6 +211,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       applicationName: AppInfo.appName,
       applicationVersion: AppInfo.version,
+      applicationIcon: const Padding(
+        padding: EdgeInsets.only(top: 12),
+        child: ElarabyLogo(size: 48, showGlow: true),
+      ),
     );
   }
 
@@ -471,6 +476,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: <Widget>[
                       Row(
                         children: <Widget>[
+                          const ElarabyLogo(size: 36, showGlow: true),
+                          const SizedBox(width: 12),
                           Expanded(
                             child: Text(
                               l10n.appTitle,
@@ -499,7 +506,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 10),
                       Text(
                         '${l10n.settingsAboutVersionLabel}: ${AppInfo.version}',
                         style: theme.textTheme.bodySmall?.copyWith(

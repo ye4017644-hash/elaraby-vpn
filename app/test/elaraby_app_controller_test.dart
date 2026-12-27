@@ -206,27 +206,41 @@ void main() {
       expect(harness2.controller.themeMode, ThemeMode.light);
     });
 
-    test('allows saving Hysteria2 profile and cleanly rejects on connect with unsupportedProtocol', () async {
-      final dir = createTempDir();
-      final harness = buildHarness(dir: dir);
-      await harness.controller.initialize();
+    test(
+      'saves Hysteria2 profile and connects via Xray hysteria outbound',
+      () async {
+        final dir = createTempDir();
+        final harness = buildHarness(dir: dir);
+        await harness.controller.initialize();
 
-      final hy2 = await harness.controller.importSingleProfileUri(hysteria2Uri);
-      expect(harness.controller.profiles, hasLength(1));
-      expect(harness.controller.activeProfileId, hy2.id);
+        final hy2 = await harness.controller.importSingleProfileUri(
+          hysteria2Uri,
+        );
+        expect(harness.controller.profiles, hasLength(1));
+        expect(harness.controller.activeProfileId, hy2.id);
 
-      await harness.controller.connect();
+        await harness.controller.connect();
 
-      expect(harness.runtime.startCallCount, 0);
-      expect(
-        harness.controller.lastEngineError,
-        EngineErrorCode.unsupportedProtocol,
-      );
-      expect(
-        harness.controller.connectionState.status,
-        isNot(EngineConnectionStatus.connected),
-      );
-    });
+        expect(harness.runtime.startCallCount, 1);
+        expect(harness.controller.lastEngineError, isNull);
+        expect(
+          harness.controller.connectionState.status,
+          EngineConnectionStatus.connected,
+        );
+        expect(harness.controller.connectionState.activeProfileId, hy2.id);
+
+        final decoded =
+            jsonDecode(harness.runtime.lastConfigJson!) as Map<String, dynamic>;
+        final proxy =
+            (decoded['outbounds'] as List<dynamic>).first
+                as Map<String, dynamic>;
+        expect(proxy['protocol'], 'hysteria');
+        expect(
+          (proxy['streamSettings'] as Map<String, dynamic>)['network'],
+          'hysteria',
+        );
+      },
+    );
   });
 
   group('ElarabyAppController - Device ID Consent & Fail-Closed Init', () {
@@ -637,6 +651,7 @@ class _FakeVpnRuntime implements VpnRuntime {
   EngineConnectionState _state = EngineConnectionState.disconnected();
   int startCallCount = 0;
   int stopCallCount = 0;
+  String? lastConfigJson;
 
   @override
   EngineConnectionState get currentState => _state;
@@ -650,6 +665,7 @@ class _FakeVpnRuntime implements VpnRuntime {
     required String configJson,
   }) async {
     startCallCount++;
+    lastConfigJson = configJson;
     _emit(EngineConnectionState.connecting(profileId));
     _emit(EngineConnectionState.connected(profileId));
   }

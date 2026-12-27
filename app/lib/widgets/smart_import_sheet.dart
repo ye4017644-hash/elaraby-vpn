@@ -6,7 +6,9 @@ import '../core/elaraby_app_controller.dart';
 import '../core/subscription_fetcher.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/error_code_l10n.dart';
+import '../theme/elaraby_theme.dart';
 import 'ltr_text.dart';
+import 'protocol_summary.dart';
 
 /// Result returned when [SmartImportSheet] successfully imports a profile or
 /// subscription into the encrypted vault.
@@ -27,8 +29,8 @@ final class SubscriptionImportOutcome extends SmartImportOutcome {
 }
 
 /// Single-input import sheet that auto-detects proxy profile URIs and HTTPS
-/// subscription URLs, previews parsed metadata in LTR, warns on Hysteria2, and
-/// surfaces only localized standardized errors.
+/// subscription URLs, previews parsed metadata in LTR, and surfaces only
+/// localized standardized errors.
 class SmartImportSheet extends StatefulWidget {
   const SmartImportSheet({
     super.key,
@@ -43,7 +45,6 @@ class SmartImportSheet extends StatefulWidget {
   static const Key clearButtonKey = Key('smart_import_clear_button');
   static const Key subscriptionNameFieldKey = Key('smart_import_sub_name');
   static const Key submitButtonKey = Key('smart_import_submit_button');
-  static const Key hysteria2WarningKey = Key('smart_import_hysteria2_warning');
   static const Key errorBannerKey = Key('smart_import_error_banner');
 
   final ElarabyAppController controller;
@@ -244,6 +245,7 @@ class _SmartImportSheetState extends State<SmartImportSheet> {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final tokens = ElarabyVisualTokens.of(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final errorText = _resolveErrorText(l10n);
 
@@ -321,16 +323,6 @@ class _SmartImportSheetState extends State<SmartImportSheet> {
               _preview.profile != null) ...<Widget>[
             const SizedBox(height: 16),
             _ProfilePreviewCard(profile: _preview.profile!),
-            if (_preview.isHysteria2) ...<Widget>[
-              const SizedBox(height: 12),
-              _StatusBanner(
-                key: SmartImportSheet.hysteria2WarningKey,
-                icon: Icons.warning_amber_rounded,
-                backgroundColor: colorScheme.tertiaryContainer,
-                foregroundColor: colorScheme.onTertiaryContainer,
-                message: l10n.importHysteria2Warning,
-              ),
-            ],
           ],
           if (_preview.kind == ImportInputKind.subscription &&
               _preview.subscriptionUri != null) ...<Widget>[
@@ -354,6 +346,7 @@ class _SmartImportSheetState extends State<SmartImportSheet> {
               icon: Icons.error_outline,
               backgroundColor: colorScheme.errorContainer,
               foregroundColor: colorScheme.onErrorContainer,
+              borderColor: tokens.errorAccent.withAlpha(110),
               message: errorText,
             ),
           ],
@@ -430,7 +423,7 @@ class _ProfilePreviewCard extends StatelessWidget {
             const SizedBox(height: 10),
             _PreviewMetaRow(
               label: l10n.importProtocolLabel,
-              technicalValue: profile.protocol.name.toUpperCase(),
+              technicalValue: formatProtocolSummary(profile),
             ),
             const SizedBox(height: 6),
             _PreviewMetaRow(
@@ -533,12 +526,14 @@ class _StatusBanner extends StatelessWidget {
     required this.backgroundColor,
     required this.foregroundColor,
     required this.message,
+    this.borderColor,
   });
 
   final IconData icon;
   final Color backgroundColor;
   final Color foregroundColor;
   final String message;
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
@@ -549,6 +544,7 @@ class _StatusBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: backgroundColor,
         borderRadius: BorderRadius.circular(12),
+        border: borderColor != null ? Border.all(color: borderColor!) : null,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

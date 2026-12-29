@@ -64,6 +64,21 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        MethodChannel(messenger, DEVICE_INFO_CHANNEL_NAME).setMethodCallHandler { call, result ->
+            when (call.method) {
+                METHOD_GET_DEVICE_INFO -> {
+                    result.success(
+                        mapOf(
+                            "deviceOs" to "Android",
+                            "osVersion" to (Build.VERSION.RELEASE?.trim().orEmpty()),
+                            "deviceModel" to resolveDeviceModel(),
+                        ),
+                    )
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         MethodChannel(messenger, VPN_CHANNEL_NAME).setMethodCallHandler { call, result ->
             when (call.method) {
                 METHOD_VPN_START -> handleVpnStart(call.arguments, result)
@@ -96,6 +111,18 @@ class MainActivity : FlutterActivity() {
                 }
             },
         )
+    }
+
+    private fun resolveDeviceModel(): String {
+        val manufacturer = Build.MANUFACTURER?.trim().orEmpty()
+        val model = Build.MODEL?.trim().orEmpty()
+        if (model.isEmpty()) return manufacturer
+        if (manufacturer.isEmpty()) return model
+        return if (model.startsWith(manufacturer, ignoreCase = true)) {
+            model
+        } else {
+            "$manufacturer $model"
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -351,6 +378,9 @@ class MainActivity : FlutterActivity() {
 
         private const val STORAGE_CHANNEL_NAME = "com.elaraby.vpn/storage"
         private const val METHOD_GET_APP_STORAGE_DIR = "getAppStorageDir"
+
+        private const val DEVICE_INFO_CHANNEL_NAME = "com.elaraby.vpn/device_info"
+        private const val METHOD_GET_DEVICE_INFO = "getDeviceInfo"
 
         private const val VPN_CHANNEL_NAME = "com.elaraby.vpn/vpn"
         private const val VPN_STATE_CHANNEL_NAME = "com.elaraby.vpn/vpn_state"

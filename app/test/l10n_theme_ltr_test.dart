@@ -168,22 +168,23 @@ void main() {
     );
   });
 
-  group('ElarabyTheme (#2563EB Light & Dark)', () {
-    test('light theme uses Material 3, #2563EB primary accent, and light visual tokens', () {
+  group('ElarabyTheme (Light & Dark)', () {
+    test('light theme uses Material 3, #1E56C5 primary accent, #0D9488 connected accent, and light visual tokens', () {
       final theme = ElarabyTheme.light();
       final tokens = theme.extension<ElarabyVisualTokens>();
 
       expect(theme.useMaterial3, isTrue);
       expect(theme.colorScheme.brightness, Brightness.light);
-      expect(theme.colorScheme.primary, const Color(0xFF2563EB));
+      expect(theme.colorScheme.primary, const Color(0xFF1E56C5));
       expect(tokens, isNotNull);
       expect(tokens!.isDark, isFalse);
-      expect(tokens.accent, const Color(0xFF2563EB));
+      expect(tokens.accent, const Color(0xFF1E56C5));
+      expect(tokens.connectedAccent, const Color(0xFF0D9488));
       expect(tokens.glowFor(tokens.accent), isNotEmpty);
       expect(tokens.glowFor(tokens.accent, intensity: 0.0), isEmpty);
     });
 
-    test('dark theme uses Material 3, #2563EB primaryContainer accent, and dark neon visual tokens', () {
+    test('dark theme uses Material 3, #2563EB primaryContainer accent, #14B8A6 connected accent, and dark neon visual tokens', () {
       final theme = ElarabyTheme.dark();
       final tokens = theme.extension<ElarabyVisualTokens>();
 
@@ -193,11 +194,16 @@ void main() {
       expect(tokens, isNotNull);
       expect(tokens!.isDark, isTrue);
       expect(tokens.accent, const Color(0xFF2563EB));
+      expect(tokens.connectedAccent, const Color(0xFF14B8A6));
       expect(tokens.glowFor(tokens.accent), hasLength(2));
       expect(tokens.glowFor(tokens.connectedAccent), hasLength(2));
       expect(
         tokens.lerp(ElarabyVisualTokens.lightTokens, 0.5).accent,
-        const Color(0xFF2563EB),
+        Color.lerp(
+          ElarabyTheme.accentColor,
+          ElarabyTheme.lightAccentColor,
+          0.5,
+        ),
       );
     });
 
@@ -222,6 +228,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(capturedDark?.isDark, isTrue);
         expect(capturedDark?.accent, ElarabyTheme.accentColor);
+        expect(capturedDark?.connectedAccent, const Color(0xFF14B8A6));
 
         await tester.pumpWidget(
           wrapWithLocale(
@@ -237,7 +244,8 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(capturedLight?.isDark, isFalse);
-        expect(capturedLight?.accent, ElarabyTheme.accentColor);
+        expect(capturedLight?.accent, ElarabyTheme.lightAccentColor);
+        expect(capturedLight?.connectedAccent, const Color(0xFF0D9488));
       },
     );
   });

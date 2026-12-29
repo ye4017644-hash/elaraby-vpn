@@ -152,5 +152,11 @@
   "errorSubscriptionFetchFailed": "Could not download the subscription.",
   "homeServersSectionTitle": "Servers",
   "homeTestAllButton": "Test all",
-  "homeStopTestButton": "Stop"
+  "homeStopTestButton": "Stop",
+  "homeRefreshSubscriptions": "Refresh",
+  "homeSubscriptionDaysLeft": "Days left",
+  "homeSubscriptionExpired": "Expired",
+  "homeSubscriptionUsageUnavailable": "Usage data not provided by the provider",
+  "homeSubscriptionUnlimited": "Unlimited"
 }
+

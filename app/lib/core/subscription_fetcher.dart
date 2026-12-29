@@ -3,10 +3,35 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:elaraby_engine/models/models.dart';
+
 enum SubscriptionFetchErrorCode { invalidUrl, responseTooLarge, fetchFailed }
 
 /// High-level network stage where a subscription fetch failed.
 enum SubscriptionFetchStage { dns, tcp, tls, http }
+
+/// Real device and OS metadata sent alongside `x-hwid` only when the user has
+/// explicitly opted in to sending device identification with subscriptions.
+class SubscriptionDeviceMetadata {
+  const SubscriptionDeviceMetadata({
+    required this.deviceOs,
+    required this.osVersion,
+    required this.deviceModel,
+  });
+
+  final String deviceOs;
+  final String osVersion;
+  final String deviceModel;
+}
+
+/// Raw subscription payload plus optional usage metadata reported by the
+/// provider in the `subscription-userinfo` response header.
+class SubscriptionFetchResult {
+  const SubscriptionFetchResult({required this.body, this.usage});
+
+  final String body;
+  final SubscriptionUsage? usage;
+}
 
 class SubscriptionFetchException implements Exception {
   const SubscriptionFetchException(this.code, {this.statusCode, this.stage});
@@ -36,9 +61,11 @@ typedef SubscriptionHostLookup = Future<List<InternetAddress>> Function(
 ///
 /// Security invariants:
 /// - Rejects non-HTTPS URLs and any HTTPS-to-HTTP redirect downgrade.
-/// - Sends only the honest app User-Agent, Accept header, and optional `x-hwid`
-///   when explicitly opted in (never sends `x-device-model`, `x-ver-os`, or
-///   third-party impersonation headers).
+/// - Sends the honest app User-Agent and Accept header; sends `x-hwid` and real
+///   device/OS metadata (`x-device-os`, `x-ver-os`, `x-device-model`) only when
+///   explicitly opted in (never impersonates third-party clients).
+/// - Parses `subscription-userinfo` usage/expiry metadata when the provider
+///   sends it; never invents values when it is absent.
 /// - Classifies transport failures (`dns` / `tcp` / `tls` / `http`) by running
 ///   a bounded DNS lookup only after a transport error, never before a request.
 /// - Never logs URLs, headers, response bodies, or raw socket/TLS exceptions.
@@ -60,6 +87,10 @@ class SubscriptionFetcher {
   static const String defaultUserAgent = 'ELARABY-VPN/0.1.0';
   static const String defaultAcceptHeader = 'text/plain, */*';
   static const String hwidHeader = 'x-hwid';
+  static const String deviceOsHeader = 'x-device-os';
+  static const String osVersionHeader = 'x-ver-os';
+  static const String deviceModelHeader = 'x-device-model';
+  static const String userInfoHeader = 'subscription-userinfo';
 
   final Duration timeout;
   final int maxBytes;
@@ -85,15 +116,87 @@ class SubscriptionFetcher {
     return uri;
   }
 
-  /// Downloads the raw subscription payload from [rawUrl] over HTTPS.
+  /// Parses a `subscription-userinfo` header value such as
+  /// `upload=123; download=456; total=1000; expire=1735689600`.
   ///
-  /// When [deviceId] is provided and non-empty, sends it as `x-hwid` on the
-  /// initial request and every valid HTTPS redirect hop.
-  Future<String> fetch(String rawUrl, {String? deviceId}) async {
+  /// Returns null when the header is absent or carries no usable values.
+  /// `expire=0` is treated as "no expiry reported", matching common panels.
+  static SubscriptionUsage? parseUserInfoHeader(String? rawHeader) {
+    if (rawHeader == null || rawHeader.trim().isEmpty) {
+      return null;
+    }
+
+    int? uploadBytes;
+    int? downloadBytes;
+    int? totalBytes;
+    DateTime? expireAt;
+
+    for (final part in rawHeader.split(';')) {
+      final separator = part.indexOf('=');
+      if (separator <= 0) continue;
+      final key = part.substring(0, separator).trim().toLowerCase();
+      final value = int.tryParse(part.substring(separator + 1).trim());
+      if (value == null || value < 0) continue;
+
+      switch (key) {
+        case 'upload':
+          uploadBytes = value;
+        case 'download':
+          downloadBytes = value;
+        case 'total':
+          totalBytes = value;
+        case 'expire':
+          if (value > 0) {
+            expireAt = DateTime.fromMillisecondsSinceEpoch(
+              value * 1000,
+              isUtc: true,
+            );
+          }
+      }
+    }
+
+    final usage = SubscriptionUsage(
+      uploadBytes: uploadBytes,
+      downloadBytes: downloadBytes,
+      totalBytes: totalBytes,
+      expireAt: expireAt,
+    );
+    return usage.hasAnyData ? usage : null;
+  }
+
+  /// Downloads the raw subscription payload from [rawUrl] over HTTPS.
+  Future<String> fetch(
+    String rawUrl, {
+    String? deviceId,
+    SubscriptionDeviceMetadata? deviceMetadata,
+  }) async {
+    final result = await fetchWithUsage(
+      rawUrl,
+      deviceId: deviceId,
+      deviceMetadata: deviceMetadata,
+    );
+    return result.body;
+  }
+
+  /// Downloads the subscription payload and any provider-reported usage
+  /// metadata from [rawUrl] over HTTPS.
+  ///
+  /// When [deviceId] is provided and non-empty, sends it as `x-hwid` (alongside
+  /// any non-empty [deviceMetadata] fields) on the initial request and every
+  /// valid HTTPS redirect hop.
+  Future<SubscriptionFetchResult> fetchWithUsage(
+    String rawUrl, {
+    String? deviceId,
+    SubscriptionDeviceMetadata? deviceMetadata,
+  }) async {
     var currentUri = validateUrl(rawUrl);
     final normalizedDeviceId = deviceId?.trim();
     final hasDeviceId =
         normalizedDeviceId != null && normalizedDeviceId.isNotEmpty;
+
+    final normalizedDeviceOs = deviceMetadata?.deviceOs.trim();
+    final normalizedOsVersion = deviceMetadata?.osVersion.trim();
+    final normalizedDeviceModel = deviceMetadata?.deviceModel.trim();
 
     final client = _httpClientFactory?.call() ?? HttpClient();
     client.connectionTimeout = timeout;
@@ -114,6 +217,16 @@ class SubscriptionFetcher {
         request.headers.set(HttpHeaders.acceptHeader, defaultAcceptHeader);
         if (hasDeviceId) {
           request.headers.set(hwidHeader, normalizedDeviceId);
+          if (normalizedDeviceOs != null && normalizedDeviceOs.isNotEmpty) {
+            request.headers.set(deviceOsHeader, normalizedDeviceOs);
+          }
+          if (normalizedOsVersion != null && normalizedOsVersion.isNotEmpty) {
+            request.headers.set(osVersionHeader, normalizedOsVersion);
+          }
+          if (normalizedDeviceModel != null &&
+              normalizedDeviceModel.isNotEmpty) {
+            request.headers.set(deviceModelHeader, normalizedDeviceModel);
+          }
         }
 
         final response = await request.close().timeout(timeout);
@@ -157,6 +270,10 @@ class SubscriptionFetcher {
           );
         }
 
+        final usage = parseUserInfoHeader(
+          response.headers.value(userInfoHeader),
+        );
+
         final buffer = BytesBuilder(copy: false);
         await for (final chunk in response.timeout(timeout)) {
           if (buffer.length + chunk.length > maxBytes) {
@@ -167,7 +284,10 @@ class SubscriptionFetcher {
           buffer.add(chunk);
         }
 
-        return utf8.decode(buffer.takeBytes(), allowMalformed: true);
+        return SubscriptionFetchResult(
+          body: utf8.decode(buffer.takeBytes(), allowMalformed: true),
+          usage: usage,
+        );
       }
 
       throw const SubscriptionFetchException(

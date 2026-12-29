@@ -13,8 +13,9 @@ import '../widgets/protocol_summary.dart';
 import '../widgets/smart_import_sheet.dart';
 
 /// Primary VPN home screen reflecting real [EngineConnectionState] from
-/// [ElarabyAppController], with active profile display, quick server switching,
-/// real TCP latency badges, and standardized zero-leakage error reporting.
+/// [ElarabyAppController], with active profile display, subscription usage,
+/// quick server switching, real TCP latency badges, and standardized
+/// zero-leakage error reporting.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -32,6 +33,10 @@ class HomeScreen extends StatefulWidget {
   static const Key openProfilesButtonKey = Key('home_open_profiles_button');
   static const Key serversSectionKey = Key('home_servers_section');
   static const Key testAllLatenciesButtonKey = Key('home_test_all_latencies');
+  static const Key refreshSubscriptionsButtonKey = Key(
+    'home_refresh_subscriptions',
+  );
+  static const Key subscriptionUsageKey = Key('home_subscription_usage');
 
   static Key quickServerRowKey(String id) => Key('home_server_row_$id');
   static Key quickServerLatencyKey(String id) => Key('home_server_latency_$id');
@@ -45,11 +50,11 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const Color _connectedNeon = Color(0xFF10B981);
   static const Color _transitionNeon = Color(0xFFF59E0B);
 
   bool _errorBannerDismissed = false;
   bool _isPrimaryPressed = false;
+  bool _isRefreshingSubscriptions = false;
   EngineConnectionStatus? _lastObservedStatus;
   EngineErrorCode? _lastObservedEngineError;
 
@@ -137,6 +142,32 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _handleRefreshSubscriptions() async {
+    if (_isRefreshingSubscriptions) return;
+    setState(() {
+      _isRefreshingSubscriptions = true;
+      _errorBannerDismissed = false;
+    });
+    try {
+      final result = await widget.controller.refreshAllSubscriptions();
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      messenger
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: LtrText('${result.succeededCount}/${result.totalCount}'),
+          ),
+        );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isRefreshingSubscriptions = false;
+        });
+      }
+    }
+  }
+
   Future<void> _openImportSheet() async {
     final outcome = await SmartImportSheet.show(
       context,
@@ -182,12 +213,28 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  Widget _smoothSwitcherTransition(Widget child, Animation<double> animation) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: ScaleTransition(
+        scale: Tween<double>(begin: 0.92, end: 1.0).animate(curved),
+        child: child,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final tokens = ElarabyVisualTokens.of(context);
+    final connectedAccent = tokens.connectedAccent;
 
     return ListenableBuilder(
       listenable: widget.controller,
@@ -215,10 +262,10 @@ class _HomeScreenState extends State<HomeScreen> {
           double glowIntensity,
         ) = switch (status) {
           EngineConnectionStatus.connected => (
-            _connectedNeon.withAlpha(32),
-            _connectedNeon,
+            connectedAccent.withAlpha(32),
+            connectedAccent,
             Icons.shield_outlined,
-            _connectedNeon,
+            connectedAccent,
             1.0,
           ),
           EngineConnectionStatus.connecting ||
@@ -257,184 +304,203 @@ class _HomeScreenState extends State<HomeScreen> {
             ? tokens.glowFor(glowColor, intensity: glowIntensity)
             : const <BoxShadow>[];
 
-        return Scaffold(
-          appBar: AppBar(
-            title: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const ElarabyLogo(size: 26),
-                const SizedBox(width: 10),
-                Text(l10n.appTitle),
-              ],
+        final disconnectBg = colorScheme.surfaceContainerHigh;
+        final disconnectFg = colorScheme.error;
+
+        return DecoratedBox(
+          decoration: tokens.isDark
+              ? const BoxDecoration(
+                  gradient: ElarabyTheme.darkBackgroundGradient,
+                )
+              : BoxDecoration(color: colorScheme.surface),
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: AppBar(
+              title: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const ElarabyLogo(size: 26),
+                  const SizedBox(width: 10),
+                  Text(l10n.appTitle),
+                ],
+              ),
             ),
-          ),
-          body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-              children: <Widget>[
-                if (errorMessage != null) ...<Widget>[
-                  _HomeErrorBanner(
-                    message: errorMessage,
-                    onDismiss: _handleDismissError,
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                Center(
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 240),
-                    curve: Curves.easeOutCubic,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
+            body: SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                children: <Widget>[
+                  if (errorMessage != null) ...<Widget>[
+                    _HomeErrorBanner(
+                      message: errorMessage,
+                      onDismiss: _handleDismissError,
                     ),
-                    decoration: BoxDecoration(
-                      color: pillBg,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: glowColor.withAlpha(isConnected ? 120 : 60),
+                    const SizedBox(height: 16),
+                  ],
+                  Center(
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 340),
+                      curve: Curves.easeInOutCubic,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: pillBg,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: glowColor.withAlpha(isConnected ? 115 : 55),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Icon(statusIcon, size: 18, color: pillFg),
+                          const SizedBox(width: 8),
+                          Text(
+                            _statusLabel(l10n, status),
+                            key: HomeScreen.statusLabelKey,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: pillFg,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Icon(statusIcon, size: 18, color: pillFg),
-                        const SizedBox(width: 8),
-                        Text(
-                          _statusLabel(l10n, status),
-                          key: HomeScreen.statusLabelKey,
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: pillFg,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
-                ),
-                const SizedBox(height: 28),
-                Center(
-                  child: Listener(
-                    onPointerDown: canTapPrimary
-                        ? (_) => _setPrimaryPressed(true)
-                        : null,
-                    onPointerUp: (_) => _setPrimaryPressed(false),
-                    onPointerCancel: (_) => _setPrimaryPressed(false),
-                    child: AnimatedScale(
-                      scale: _isPrimaryPressed && canTapPrimary ? 0.96 : 1.0,
-                      duration: const Duration(milliseconds: 120),
-                      curve: Curves.easeOutCubic,
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 280),
+                  const SizedBox(height: 28),
+                  Center(
+                    child: Listener(
+                      onPointerDown: canTapPrimary
+                          ? (_) => _setPrimaryPressed(true)
+                          : null,
+                      onPointerUp: (_) => _setPrimaryPressed(false),
+                      onPointerCancel: (_) => _setPrimaryPressed(false),
+                      child: AnimatedScale(
+                        scale: _isPrimaryPressed && canTapPrimary ? 0.96 : 1.0,
+                        duration: const Duration(milliseconds: 140),
                         curve: Curves.easeOutCubic,
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: glowColor.withAlpha(
-                              isConnected ? 180 : (canTapPrimary ? 95 : 40),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 420),
+                          curve: Curves.easeInOutCubic,
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: glowColor.withAlpha(
+                                isConnected ? 185 : (canTapPrimary ? 95 : 40),
+                              ),
+                              width: isConnected ? 2.0 : 1.5,
                             ),
-                            width: isConnected ? 2.0 : 1.5,
+                            boxShadow: buttonShadows,
                           ),
-                          boxShadow: buttonShadows,
-                        ),
-                        child: SizedBox(
-                          width: 196,
-                          height: 196,
-                          child: FilledButton(
-                            key: HomeScreen.connectButtonKey,
-                            onPressed: canTapPrimary
-                                ? _handlePrimaryAction
-                                : null,
-                            style: FilledButton.styleFrom(
-                              shape: const CircleBorder(),
-                              backgroundColor: isConnected
-                                  ? colorScheme.errorContainer
-                                  : colorScheme.primary,
-                              foregroundColor: isConnected
-                                  ? colorScheme.onErrorContainer
-                                  : colorScheme.onPrimary,
-                              padding: const EdgeInsets.all(20),
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 200),
-                                  child: isTransitioning
-                                      ? SizedBox(
-                                          key: const ValueKey<String>(
-                                            'home_primary_spinner',
+                          child: SizedBox(
+                            width: 196,
+                            height: 196,
+                            child: FilledButton(
+                              key: HomeScreen.connectButtonKey,
+                              onPressed: canTapPrimary
+                                  ? _handlePrimaryAction
+                                  : null,
+                              style: FilledButton.styleFrom(
+                                shape: const CircleBorder(),
+                                backgroundColor: isConnected
+                                    ? disconnectBg
+                                    : colorScheme.primary,
+                                foregroundColor: isConnected
+                                    ? disconnectFg
+                                    : colorScheme.onPrimary,
+                                padding: const EdgeInsets.all(20),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 280),
+                                    transitionBuilder:
+                                        _smoothSwitcherTransition,
+                                    child: isTransitioning
+                                        ? SizedBox(
+                                            key: const ValueKey<String>(
+                                              'home_primary_spinner',
+                                            ),
+                                            width: 36,
+                                            height: 36,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 3,
+                                              color:
+                                                  colorScheme.onSurfaceVariant,
+                                            ),
+                                          )
+                                        : Icon(
+                                            Icons.power_settings_new_rounded,
+                                            key: ValueKey<bool>(isConnected),
+                                            size: 44,
+                                            color: canTapPrimary
+                                                ? (isConnected
+                                                      ? disconnectFg
+                                                      : colorScheme.onPrimary)
+                                                : colorScheme.onSurfaceVariant,
                                           ),
-                                          width: 36,
-                                          height: 36,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 3,
-                                            color: colorScheme.onSurfaceVariant,
-                                          ),
-                                        )
-                                      : Icon(
-                                          Icons.power_settings_new_rounded,
-                                          key: ValueKey<bool>(isConnected),
-                                          size: 44,
-                                          color: canTapPrimary
-                                              ? (isConnected
-                                                    ? colorScheme
-                                                          .onErrorContainer
-                                                    : colorScheme.onPrimary)
-                                              : colorScheme.onSurfaceVariant,
-                                        ),
-                                ),
-                                const SizedBox(height: 12),
-                                AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 180),
-                                  child: Text(
-                                    primaryButtonLabel,
-                                    key: ValueKey<String>(primaryButtonLabel),
-                                    textAlign: TextAlign.center,
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                          color: canTapPrimary
-                                              ? (isConnected
-                                                    ? colorScheme
-                                                          .onErrorContainer
-                                                    : colorScheme.onPrimary)
-                                              : colorScheme.onSurfaceVariant,
-                                        ),
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(height: 12),
+                                  AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 260),
+                                    transitionBuilder:
+                                        _smoothSwitcherTransition,
+                                    child: Text(
+                                      primaryButtonLabel,
+                                      key: ValueKey<String>(primaryButtonLabel),
+                                      textAlign: TextAlign.center,
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                            color: canTapPrimary
+                                                ? (isConnected
+                                                      ? disconnectFg
+                                                      : colorScheme.onPrimary)
+                                                : colorScheme.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 32),
-                if (activeProfile != null)
-                  _ActiveProfileCard(
-                    profile: activeProfile,
-                    isConnected: isConnected,
-                    onTap: widget.onOpenProfiles,
-                  )
-                else
-                  _NoActiveProfileCard(
-                    onImport: _openImportSheet,
-                    onOpenProfiles: widget.onOpenProfiles,
-                  ),
-                if (profiles.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 24),
-                  _QuickServersSection(
-                    profiles: profiles,
-                    activeProfileId: widget.controller.activeProfileId,
-                    isTestingLatencies: widget.controller.isTestingLatencies,
-                    latencyForProfile: widget.controller.latencyForProfile,
-                    onToggleTestAll: _handleToggleLatencyTest,
-                    onSelectProfile: _handleQuickSelectProfile,
-                  ),
+                  const SizedBox(height: 32),
+                  if (activeProfile != null)
+                    _ActiveProfileCard(
+                      profile: activeProfile,
+                      subscription: widget.controller.activeSubscription,
+                      isConnected: isConnected,
+                      onTap: widget.onOpenProfiles,
+                    )
+                  else
+                    _NoActiveProfileCard(
+                      onImport: _openImportSheet,
+                      onOpenProfiles: widget.onOpenProfiles,
+                    ),
+                  if (profiles.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 24),
+                    _QuickServersSection(
+                      profiles: profiles,
+                      activeProfileId: widget.controller.activeProfileId,
+                      isTestingLatencies: widget.controller.isTestingLatencies,
+                      latencyForProfile: widget.controller.latencyForProfile,
+                      onToggleTestAll: _handleToggleLatencyTest,
+                      onSelectProfile: _handleQuickSelectProfile,
+                      showRefreshSubscriptions:
+                          widget.controller.subscriptions.isNotEmpty,
+                      isRefreshingSubscriptions: _isRefreshingSubscriptions,
+                      onRefreshSubscriptions: _handleRefreshSubscriptions,
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         );
@@ -446,15 +512,15 @@ class _HomeScreenState extends State<HomeScreen> {
 class _ActiveProfileCard extends StatelessWidget {
   const _ActiveProfileCard({
     required this.profile,
+    required this.subscription,
     required this.isConnected,
     required this.onTap,
   });
 
   final Profile profile;
+  final Subscription? subscription;
   final bool isConnected;
   final VoidCallback? onTap;
-
-  static const Color _connectedBorder = Color(0xFF10B981);
 
   @override
   Widget build(BuildContext context) {
@@ -462,17 +528,18 @@ class _ActiveProfileCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final tokens = ElarabyVisualTokens.of(context);
+    final connectedBorder = tokens.connectedAccent;
 
     final borderColor = isConnected
-        ? _connectedBorder.withAlpha(135)
-        : tokens.accent.withAlpha(70);
+        ? connectedBorder.withAlpha(115)
+        : tokens.accent.withAlpha(55);
 
     return Card(
       key: HomeScreen.activeProfileCardKey,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: borderColor, width: 1.2),
+        side: BorderSide(color: borderColor, width: 1.1),
       ),
       child: InkWell(
         onTap: onTap,
@@ -488,7 +555,7 @@ class _ActiveProfileCard extends StatelessWidget {
                       l10n.homeActiveProfileLabel,
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: isConnected
-                            ? _connectedBorder
+                            ? connectedBorder
                             : colorScheme.primary,
                         fontWeight: FontWeight.w600,
                       ),
@@ -511,7 +578,7 @@ class _ActiveProfileCard extends StatelessWidget {
                         ProtocolSummaryBadge(
                           profile: profile,
                           compact: true,
-                          accentColor: isConnected ? _connectedBorder : null,
+                          accentColor: isConnected ? connectedBorder : null,
                         ),
                         LtrText(
                           '${profile.server}:${profile.port}',
@@ -523,6 +590,10 @@ class _ActiveProfileCard extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (subscription != null) ...<Widget>[
+                      const SizedBox(height: 10),
+                      _SubscriptionUsageLine(subscription: subscription!),
+                    ],
                   ],
                 ),
               ),
@@ -536,6 +607,81 @@ class _ActiveProfileCard extends StatelessWidget {
   }
 }
 
+class _SubscriptionUsageLine extends StatelessWidget {
+  const _SubscriptionUsageLine({required this.subscription});
+
+  final Subscription subscription;
+
+  static String _formatBytes(int bytes) {
+    const gib = 1024 * 1024 * 1024;
+    const mib = 1024 * 1024;
+    if (bytes >= gib) {
+      return '${(bytes / gib).toStringAsFixed(1)} GB';
+    }
+    return '${(bytes / mib).toStringAsFixed(0)} MB';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final style = theme.textTheme.bodySmall?.copyWith(
+      color: colorScheme.onSurfaceVariant,
+    );
+    final usage = subscription.usage;
+
+    if (usage == null || !usage.hasAnyData) {
+      return Text(
+        l10n.homeSubscriptionUsageUnavailable,
+        key: HomeScreen.subscriptionUsageKey,
+        style: style,
+      );
+    }
+
+    final parts = <Widget>[];
+    final expireAt = usage.expireAt;
+    if (expireAt != null) {
+      final remaining = expireAt.difference(DateTime.now().toUtc());
+      if (remaining.isNegative) {
+        parts.add(Text(l10n.homeSubscriptionExpired, style: style));
+      } else {
+        final daysLeft = (remaining.inMinutes / Duration.minutesPerDay).ceil();
+        parts.add(
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text('${l10n.homeSubscriptionDaysLeft}: ', style: style),
+              LtrText('$daysLeft', style: style),
+            ],
+          ),
+        );
+      }
+    }
+
+    final usedBytes = usage.usedBytes;
+    if (usage.isUnlimitedTraffic) {
+      parts.add(Text(l10n.homeSubscriptionUnlimited, style: style));
+    } else if (usedBytes != null && usage.totalBytes != null) {
+      parts.add(
+        LtrText(
+          '${_formatBytes(usedBytes)} / ${_formatBytes(usage.totalBytes!)}',
+          style: style,
+        ),
+      );
+    } else if (usedBytes != null) {
+      parts.add(LtrText(_formatBytes(usedBytes), style: style));
+    }
+
+    return Wrap(
+      key: HomeScreen.subscriptionUsageKey,
+      spacing: 12,
+      runSpacing: 4,
+      children: parts,
+    );
+  }
+}
+
 class _QuickServersSection extends StatelessWidget {
   const _QuickServersSection({
     required this.profiles,
@@ -544,6 +690,9 @@ class _QuickServersSection extends StatelessWidget {
     required this.latencyForProfile,
     required this.onToggleTestAll,
     required this.onSelectProfile,
+    required this.showRefreshSubscriptions,
+    required this.isRefreshingSubscriptions,
+    required this.onRefreshSubscriptions,
   });
 
   final List<Profile> profiles;
@@ -552,6 +701,9 @@ class _QuickServersSection extends StatelessWidget {
   final ServerLatencyResult Function(String profileId) latencyForProfile;
   final VoidCallback onToggleTestAll;
   final ValueChanged<Profile> onSelectProfile;
+  final bool showRefreshSubscriptions;
+  final bool isRefreshingSubscriptions;
+  final VoidCallback onRefreshSubscriptions;
 
   @override
   Widget build(BuildContext context) {
@@ -574,6 +726,21 @@ class _QuickServersSection extends StatelessWidget {
                 ),
               ),
             ),
+            if (showRefreshSubscriptions)
+              TextButton.icon(
+                key: HomeScreen.refreshSubscriptionsButtonKey,
+                onPressed: isRefreshingSubscriptions
+                    ? null
+                    : onRefreshSubscriptions,
+                icon: isRefreshingSubscriptions
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh_rounded, size: 18),
+                label: Text(l10n.homeRefreshSubscriptions),
+              ),
             TextButton.icon(
               key: HomeScreen.testAllLatenciesButtonKey,
               onPressed: onToggleTestAll,

@@ -693,152 +693,133 @@ void main() {
   });
 
   group('ElarabyAppController - Server Latency Testing', () {
-    test(
-      'testProfileLatency measures TCP profile and reports notApplicable for Hysteria2 without opening socket',
-      () async {
-        final dir = createTempDir();
-        var connectCalls = 0;
-        final tester = ServerLatencyTester(
-          connector: (String host, int port, Duration timeout) async {
-            connectCalls++;
-            await Future<void>.delayed(const Duration(milliseconds: 5));
-          },
-        );
-        final harness = buildHarness(dir: dir, latencyTester: tester);
-        await harness.controller.initialize();
+    test('testProfileLatency measures TCP profile and reports notApplicable for Hysteria2 without opening socket', () async {
+      final dir = createTempDir();
+      var connectCalls = 0;
+      final tester = ServerLatencyTester(
+        connector: (String host, int port, Duration timeout) async {
+          connectCalls++;
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        },
+      );
+      final harness = buildHarness(dir: dir, latencyTester: tester);
+      await harness.controller.initialize();
 
-        final vless = await harness.controller.importSingleProfileUri(vlessUri);
-        final hy2 = await harness.controller.importSingleProfileUri(
-          hysteria2Uri,
-        );
+      final vless = await harness.controller.importSingleProfileUri(vlessUri);
+      final hy2 = await harness.controller.importSingleProfileUri(hysteria2Uri);
 
-        expect(
-          harness.controller.latencyForProfile(vless.id).status,
-          ServerLatencyStatus.untested,
-        );
+      expect(
+        harness.controller.latencyForProfile(vless.id).status,
+        ServerLatencyStatus.untested,
+      );
 
-        final vlessResult = await harness.controller.testProfileLatency(
-          vless.id,
-        );
-        expect(vlessResult.status, ServerLatencyStatus.reachable);
-        expect(vlessResult.latencyMs, isNotNull);
-        expect(vlessResult.latencyMs!, greaterThanOrEqualTo(1));
-        expect(harness.controller.latencyForProfile(vless.id), vlessResult);
-        expect(connectCalls, 1);
+      final vlessResult = await harness.controller.testProfileLatency(vless.id);
+      expect(vlessResult.status, ServerLatencyStatus.reachable);
+      expect(vlessResult.latencyMs, isNotNull);
+      expect(vlessResult.latencyMs!, greaterThanOrEqualTo(1));
+      expect(harness.controller.latencyForProfile(vless.id), vlessResult);
+      expect(connectCalls, 1);
 
-        final hy2Result = await harness.controller.testProfileLatency(hy2.id);
-        expect(hy2Result.status, ServerLatencyStatus.notApplicable);
-        expect(hy2Result.latencyMs, isNull);
-        expect(harness.controller.latencyForProfile(hy2.id), hy2Result);
-        expect(connectCalls, 1);
-      },
-    );
+      final hy2Result = await harness.controller.testProfileLatency(hy2.id);
+      expect(hy2Result.status, ServerLatencyStatus.notApplicable);
+      expect(hy2Result.latencyMs, isNull);
+      expect(harness.controller.latencyForProfile(hy2.id), hy2Result);
+      expect(connectCalls, 1);
+    });
 
-    test(
-      'testAllProfileLatencies probes all profiles and prunes stale entries on deleteProfile',
-      () async {
-        final dir = createTempDir();
-        final tester = ServerLatencyTester(
-          maxConcurrency: 2,
-          connector: (String host, int port, Duration timeout) async {
-            await Future<void>.delayed(const Duration(milliseconds: 5));
-            if (host == 'trojan.example.com') {
-              throw const SocketException('unreachable');
-            }
-          },
-        );
-        final harness = buildHarness(dir: dir, latencyTester: tester);
-        await harness.controller.initialize();
+    test('testAllProfileLatencies probes all profiles and prunes stale entries on deleteProfile', () async {
+      final dir = createTempDir();
+      final tester = ServerLatencyTester(
+        maxConcurrency: 2,
+        connector: (String host, int port, Duration timeout) async {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+          if (host == 'trojan.example.com') {
+            throw const SocketException('unreachable');
+          }
+        },
+      );
+      final harness = buildHarness(dir: dir, latencyTester: tester);
+      await harness.controller.initialize();
 
-        final vless = await harness.controller.importSingleProfileUri(vlessUri);
-        final trojan = await harness.controller.importSingleProfileUri(
-          trojanUri,
-        );
-        final hy2 = await harness.controller.importSingleProfileUri(
-          hysteria2Uri,
-        );
+      final vless = await harness.controller.importSingleProfileUri(vlessUri);
+      final trojan = await harness.controller.importSingleProfileUri(trojanUri);
+      final hy2 = await harness.controller.importSingleProfileUri(hysteria2Uri);
 
-        expect(harness.controller.isTestingLatencies, isFalse);
+      expect(harness.controller.isTestingLatencies, isFalse);
 
-        final runFuture = harness.controller.testAllProfileLatencies();
-        expect(harness.controller.isTestingLatencies, isTrue);
-        expect(
-          harness.controller.latencyForProfile(hy2.id).status,
-          ServerLatencyStatus.notApplicable,
-        );
+      final runFuture = harness.controller.testAllProfileLatencies();
+      expect(harness.controller.isTestingLatencies, isTrue);
+      expect(
+        harness.controller.latencyForProfile(hy2.id).status,
+        ServerLatencyStatus.notApplicable,
+      );
 
-        await runFuture;
+      await runFuture;
 
-        expect(harness.controller.isTestingLatencies, isFalse);
-        expect(
-          harness.controller.latencyForProfile(vless.id).status,
-          ServerLatencyStatus.reachable,
-        );
-        expect(
-          harness.controller.latencyForProfile(trojan.id).status,
-          ServerLatencyStatus.unreachable,
-        );
-        expect(
-          harness.controller.latencyForProfile(hy2.id).status,
-          ServerLatencyStatus.notApplicable,
-        );
+      expect(harness.controller.isTestingLatencies, isFalse);
+      expect(
+        harness.controller.latencyForProfile(vless.id).status,
+        ServerLatencyStatus.reachable,
+      );
+      expect(
+        harness.controller.latencyForProfile(trojan.id).status,
+        ServerLatencyStatus.unreachable,
+      );
+      expect(
+        harness.controller.latencyForProfile(hy2.id).status,
+        ServerLatencyStatus.notApplicable,
+      );
 
-        await harness.controller.deleteProfile(trojan.id);
-        expect(harness.controller.latencies.containsKey(trojan.id), isFalse);
-        expect(
-          harness.controller.latencyForProfile(trojan.id).status,
-          ServerLatencyStatus.untested,
-        );
-      },
-    );
+      await harness.controller.deleteProfile(trojan.id);
+      expect(harness.controller.latencies.containsKey(trojan.id), isFalse);
+      expect(
+        harness.controller.latencyForProfile(trojan.id).status,
+        ServerLatencyStatus.untested,
+      );
+    });
 
-    test(
-      'cancelLatencyTests stops in-flight batch test and resets testing entries to untested',
-      () async {
-        final dir = createTempDir();
-        final gate = Completer<void>();
-        final tester = ServerLatencyTester(
-          maxConcurrency: 1,
-          connector: (String host, int port, Duration timeout) async {
-            await gate.future;
-          },
-        );
-        final harness = buildHarness(dir: dir, latencyTester: tester);
-        await harness.controller.initialize();
+    test('cancelLatencyTests stops in-flight batch test and resets testing entries to untested', () async {
+      final dir = createTempDir();
+      final gate = Completer<void>();
+      final tester = ServerLatencyTester(
+        maxConcurrency: 1,
+        connector: (String host, int port, Duration timeout) async {
+          await gate.future;
+        },
+      );
+      final harness = buildHarness(dir: dir, latencyTester: tester);
+      await harness.controller.initialize();
 
-        final vless = await harness.controller.importSingleProfileUri(vlessUri);
-        final trojan = await harness.controller.importSingleProfileUri(
-          trojanUri,
-        );
+      final vless = await harness.controller.importSingleProfileUri(vlessUri);
+      final trojan = await harness.controller.importSingleProfileUri(trojanUri);
 
-        final runFuture = harness.controller.testAllProfileLatencies();
-        expect(harness.controller.isTestingLatencies, isTrue);
-        expect(
-          harness.controller.latencyForProfile(vless.id).status,
-          ServerLatencyStatus.testing,
-        );
+      final runFuture = harness.controller.testAllProfileLatencies();
+      expect(harness.controller.isTestingLatencies, isTrue);
+      expect(
+        harness.controller.latencyForProfile(vless.id).status,
+        ServerLatencyStatus.testing,
+      );
 
-        harness.controller.cancelLatencyTests();
-        expect(harness.controller.isTestingLatencies, isFalse);
-        expect(
-          harness.controller.latencyForProfile(vless.id).status,
-          ServerLatencyStatus.untested,
-        );
-        expect(
-          harness.controller.latencyForProfile(trojan.id).status,
-          ServerLatencyStatus.untested,
-        );
+      harness.controller.cancelLatencyTests();
+      expect(harness.controller.isTestingLatencies, isFalse);
+      expect(
+        harness.controller.latencyForProfile(vless.id).status,
+        ServerLatencyStatus.untested,
+      );
+      expect(
+        harness.controller.latencyForProfile(trojan.id).status,
+        ServerLatencyStatus.untested,
+      );
 
-        gate.complete();
-        await runFuture;
+      gate.complete();
+      await runFuture;
 
-        expect(harness.controller.isTestingLatencies, isFalse);
-        expect(
-          harness.controller.latencyForProfile(vless.id).status,
-          ServerLatencyStatus.untested,
-        );
-      },
-    );
+      expect(harness.controller.isTestingLatencies, isFalse);
+      expect(
+        harness.controller.latencyForProfile(vless.id).status,
+        ServerLatencyStatus.untested,
+      );
+    });
   });
 }
 
@@ -849,14 +830,32 @@ class _FakeSubscriptionFetcher extends SubscriptionFetcher {
   final List<String?> capturedDeviceIds = <String?>[];
 
   @override
-  Future<String> fetch(String rawUrl, {String? deviceId}) async {
+  Future<String> fetch(
+    String rawUrl, {
+    String? deviceId,
+    SubscriptionDeviceMetadata? deviceMetadata,
+  }) async {
+    final result = await fetchWithUsage(
+      rawUrl,
+      deviceId: deviceId,
+      deviceMetadata: deviceMetadata,
+    );
+    return result.body;
+  }
+
+  @override
+  Future<SubscriptionFetchResult> fetchWithUsage(
+    String rawUrl, {
+    String? deviceId,
+    SubscriptionDeviceMetadata? deviceMetadata,
+  }) async {
     SubscriptionFetcher.validateUrl(rawUrl);
     capturedDeviceIds.add(deviceId);
     final handler = onFetch;
     if (handler == null) {
-      return '';
+      return const SubscriptionFetchResult(body: '');
     }
-    return handler(rawUrl, deviceId);
+    return SubscriptionFetchResult(body: await handler(rawUrl, deviceId));
   }
 }
 

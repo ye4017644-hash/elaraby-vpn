@@ -5,6 +5,7 @@ import 'package:elaraby_engine/models/models.dart';
 import 'package:elaraby_engine/parser/parser.dart';
 import 'package:elaraby_engine/runtime/runtime.dart';
 import 'package:elaraby_engine/storage/storage.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'android_keystore_key_wrapper.dart';
@@ -70,6 +71,19 @@ class SubscriptionImportResult {
   final bool hasHysteria2Profiles;
 }
 
+/// Summary returned after refreshing every saved subscription.
+class RefreshAllSubscriptionsResult {
+  const RefreshAllSubscriptionsResult({
+    required this.succeededCount,
+    required this.failedCount,
+  });
+
+  final int succeededCount;
+  final int failedCount;
+
+  int get totalCount => succeededCount + failedCount;
+}
+
 /// Coordinates encrypted vault persistence, app-scoped device ID consent,
 /// subscription fetching/parsing, locale/theme preferences, and real VPN
 /// runtime state.
@@ -89,6 +103,8 @@ class ElarabyAppController extends ChangeNotifier {
     required ConnectionController connectionController,
     AppDeviceIdStore? deviceIdStore,
     SubscriptionFetcher subscriptionFetcher = const SubscriptionFetcher(),
+    Future<SubscriptionDeviceMetadata?> Function()? deviceMetadataLoader,
+    Future<bool> Function()? notificationPermissionRequester,
     UriParser? uriParser,
     SubscriptionParser? subscriptionParser,
     XrayJsonParser? xrayJsonParser,
@@ -101,6 +117,8 @@ class ElarabyAppController extends ChangeNotifier {
        _themeStore = themeStore,
        _connectionController = connectionController,
        _subscriptionFetcher = subscriptionFetcher,
+       _deviceMetadataLoader = deviceMetadataLoader,
+       _notificationPermissionRequester = notificationPermissionRequester,
        _uriParser = uriParser ?? UriParser(),
        _subscriptionParser = subscriptionParser ?? SubscriptionParser(),
        _xrayJsonParser = xrayJsonParser ?? XrayJsonParser(),
@@ -110,6 +128,11 @@ class ElarabyAppController extends ChangeNotifier {
        _connectionState = connectionController.currentState;
 
   static const Set<String> supportedLocaleCodes = <String>{'en', 'ar', 'ru'};
+
+  static const MethodChannel _deviceInfoChannel = MethodChannel(
+    'com.elaraby.vpn/device_info',
+  );
+  static const String _methodGetDeviceInfo = 'getDeviceInfo';
 
   static const Set<String> _unroutablePlaceholderHosts = <String>{
     '0.0.0.0',
@@ -126,6 +149,8 @@ class ElarabyAppController extends ChangeNotifier {
   final AppThemeStore _themeStore;
   final ConnectionController _connectionController;
   final SubscriptionFetcher _subscriptionFetcher;
+  final Future<SubscriptionDeviceMetadata?> Function()? _deviceMetadataLoader;
+  final Future<bool> Function()? _notificationPermissionRequester;
   final UriParser _uriParser;
   final SubscriptionParser _subscriptionParser;
   final XrayJsonParser _xrayJsonParser;
@@ -140,6 +165,8 @@ class ElarabyAppController extends ChangeNotifier {
 
   VaultSnapshot _vault = VaultSnapshot.empty();
   AppDeviceIdState? _deviceIdState;
+  SubscriptionDeviceMetadata? _cachedDeviceMetadata;
+  bool _deviceMetadataLoaded = false;
   EngineConnectionState _connectionState;
   Locale? _locale;
   ThemeMode _themeMode = ThemeMode.dark;
@@ -181,8 +208,9 @@ class ElarabyAppController extends ChangeNotifier {
     final themeStore = AppThemeStore(
       store: AtomicFileStore(paths.themeFilePath),
     );
+    final runtime = AndroidVpnRuntime();
     final connectionController = ConnectionController(
-      runtime: AndroidVpnRuntime(),
+      runtime: runtime,
       configBuilder: const AndroidXrayConfigBuilder(),
     );
 
@@ -193,7 +221,38 @@ class ElarabyAppController extends ChangeNotifier {
       themeStore: themeStore,
       connectionController: connectionController,
       subscriptionFetcher: subscriptionFetcher,
+      deviceMetadataLoader: _loadAndroidDeviceMetadata,
+      notificationPermissionRequester: runtime.requestNotificationPermission,
     );
+  }
+
+  static Future<SubscriptionDeviceMetadata?>
+  _loadAndroidDeviceMetadata() async {
+    try {
+      final raw = await _deviceInfoChannel.invokeMethod<dynamic>(
+        _methodGetDeviceInfo,
+      );
+      if (raw is! Map<Object?, Object?>) {
+        return null;
+      }
+      final deviceOs = (raw['deviceOs'] as String?)?.trim() ?? '';
+      final osVersion = (raw['osVersion'] as String?)?.trim() ?? '';
+      final deviceModel = (raw['deviceModel'] as String?)?.trim() ?? '';
+      if (deviceOs.isEmpty && osVersion.isEmpty && deviceModel.isEmpty) {
+        return null;
+      }
+      return SubscriptionDeviceMetadata(
+        deviceOs: deviceOs,
+        osVersion: osVersion,
+        deviceModel: deviceModel,
+      );
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    } catch (_) {
+      return null;
+    }
   }
 
   VaultSnapshot get vault => _vault;
@@ -208,6 +267,13 @@ class ElarabyAppController extends ChangeNotifier {
       if (profile.id == id) return profile;
     }
     return null;
+  }
+
+  /// The subscription the active profile belongs to, if any.
+  Subscription? get activeSubscription {
+    final subscriptionId = activeProfile?.subscriptionId;
+    if (subscriptionId == null) return null;
+    return _findSubscriptionById(subscriptionId);
   }
 
   List<Profile> get manualProfiles {
@@ -516,8 +582,11 @@ class ElarabyAppController extends ChangeNotifier {
   /// unroutable placeholder hosts, and persists the valid profiles into the
   /// encrypted vault.
   ///
-  /// Sends the encrypted app-scoped `x-hwid` header only when the user has
-  /// explicitly enabled [sendDeviceIdWithSubscriptions].
+  /// Sends the encrypted app-scoped `x-hwid` header and real device/OS
+  /// metadata only when the user has explicitly enabled
+  /// [sendDeviceIdWithSubscriptions]. Provider-reported usage/expiry
+  /// metadata is stored as-is; when the provider sends none, any previously
+  /// stored usage is cleared instead of showing stale numbers.
   Future<SubscriptionImportResult> importSubscriptionUrl(
     String rawUrl, {
     String? name,
@@ -530,15 +599,19 @@ class ElarabyAppController extends ChangeNotifier {
       final deviceIdToSend = (_deviceIdState?.sendWithSubscriptions ?? false)
           ? _deviceIdState?.deviceId
           : null;
-      final rawPayload = await _subscriptionFetcher.fetch(
+      final deviceMetadataToSend = deviceIdToSend != null
+          ? await _resolveDeviceMetadata()
+          : null;
+      final fetchResult = await _subscriptionFetcher.fetchWithUsage(
         normalizedUrl,
         deviceId: deviceIdToSend,
+        deviceMetadata: deviceMetadataToSend,
       );
 
       final existing = _findSubscriptionByUrl(normalizedUrl);
       final subscriptionId = existing?.id ?? _generateSubscriptionId();
       final parseResult = _subscriptionParser.parse(
-        rawPayload,
+        fetchResult.body,
         subscriptionId: subscriptionId,
       );
 
@@ -563,6 +636,7 @@ class ElarabyAppController extends ChangeNotifier {
         profileIds: validProfiles.map((p) => p.id).toList(growable: false),
         createdAt: existing?.createdAt ?? now,
         lastUpdatedAt: now,
+        usage: fetchResult.usage,
       );
 
       final previousActiveId = _vault.activeProfileId;
@@ -627,6 +701,31 @@ class ElarabyAppController extends ChangeNotifier {
       throw const EngineException(EngineErrorCode.invalidConfig);
     }
     return importSubscriptionUrl(existing.url, name: existing.name);
+  }
+
+  /// Refreshes every saved subscription one by one through the same path as
+  /// [refreshSubscription], continuing past individual failures and
+  /// reporting only success/failure counts.
+  Future<RefreshAllSubscriptionsResult> refreshAllSubscriptions() async {
+    final subscriptionIds = _vault.subscriptions
+        .map((Subscription sub) => sub.id)
+        .toList(growable: false);
+
+    var succeededCount = 0;
+    var failedCount = 0;
+    for (final subscriptionId in subscriptionIds) {
+      try {
+        await refreshSubscription(subscriptionId);
+        succeededCount++;
+      } catch (_) {
+        failedCount++;
+      }
+    }
+
+    return RefreshAllSubscriptionsResult(
+      succeededCount: succeededCount,
+      failedCount: failedCount,
+    );
   }
 
   /// Selects the active profile. Disconnects first if a tunnel is active for
@@ -832,11 +931,23 @@ class ElarabyAppController extends ChangeNotifier {
   }
 
   /// Connects using the currently selected active profile.
+  ///
+  /// Requests the notification permission first so the foreground-service
+  /// notification (with its quick Disconnect action) can actually appear;
+  /// a denied permission never blocks the connection itself.
   Future<void> connect() async {
     final profile = activeProfile;
     if (profile == null) return;
 
     _clearErrorsInternal();
+    final requester = _notificationPermissionRequester;
+    if (requester != null) {
+      try {
+        await requester();
+      } catch (_) {
+        // Notification permission is best-effort only.
+      }
+    }
     try {
       await _connectionController.connect(profile);
     } on EngineException catch (e) {
@@ -875,6 +986,23 @@ class ElarabyAppController extends ChangeNotifier {
     if (_lastEngineError == null && _lastFetchError == null) return;
     _clearErrorsInternal();
     _notifySafe();
+  }
+
+  Future<SubscriptionDeviceMetadata?> _resolveDeviceMetadata() async {
+    if (_deviceMetadataLoaded) {
+      return _cachedDeviceMetadata;
+    }
+    _deviceMetadataLoaded = true;
+    final loader = _deviceMetadataLoader;
+    if (loader == null) {
+      return null;
+    }
+    try {
+      _cachedDeviceMetadata = await loader();
+    } catch (_) {
+      _cachedDeviceMetadata = null;
+    }
+    return _cachedDeviceMetadata;
   }
 
   static List<Profile> _filterRoutableSubscriptionProfiles(

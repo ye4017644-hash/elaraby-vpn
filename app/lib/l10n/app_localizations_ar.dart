@@ -381,4 +381,20 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get homeStopTestButton => 'إيقاف';
+
+  @override
+  String get homeRefreshSubscriptions => 'تحديث';
+
+  @override
+  String get homeSubscriptionDaysLeft => 'الأيام المتبقية';
+
+  @override
+  String get homeSubscriptionExpired => 'منتهي';
+
+  @override
+  String get homeSubscriptionUsageUnavailable =>
+      'بيانات الاستهلاك غير متوفرة من المزود';
+
+  @override
+  String get homeSubscriptionUnlimited => 'غير محدود';
 }

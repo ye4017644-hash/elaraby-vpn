@@ -732,6 +732,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stop'**
   String get homeStopTestButton;
+
+  /// No description provided for @homeRefreshSubscriptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get homeRefreshSubscriptions;
+
+  /// No description provided for @homeSubscriptionDaysLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Days left'**
+  String get homeSubscriptionDaysLeft;
+
+  /// No description provided for @homeSubscriptionExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get homeSubscriptionExpired;
+
+  /// No description provided for @homeSubscriptionUsageUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage data not provided by the provider'**
+  String get homeSubscriptionUsageUnavailable;
+
+  /// No description provided for @homeSubscriptionUnlimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlimited'**
+  String get homeSubscriptionUnlimited;
 }
 
 class _AppLocalizationsDelegate

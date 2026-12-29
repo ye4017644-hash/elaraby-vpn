@@ -32,7 +32,7 @@ class ElarabyVisualTokens extends ThemeExtension<ElarabyVisualTokens> {
     isDark: true,
     accent: ElarabyTheme.accentColor,
     accentGlow: Color(0xFF3B82F6),
-    connectedAccent: Color(0xFF10B981),
+    connectedAccent: Color(0xFF14B8A6),
     connectingAccent: Color(0xFFF59E0B),
     disconnectedAccent: Color(0xFF64748B),
     errorAccent: Color(0xFFEF4444),
@@ -43,14 +43,14 @@ class ElarabyVisualTokens extends ThemeExtension<ElarabyVisualTokens> {
 
   static const ElarabyVisualTokens lightTokens = ElarabyVisualTokens(
     isDark: false,
-    accent: ElarabyTheme.accentColor,
-    accentGlow: Color(0xFF2563EB),
-    connectedAccent: Color(0xFF059669),
+    accent: ElarabyTheme.lightAccentColor,
+    accentGlow: ElarabyTheme.lightAccentColor,
+    connectedAccent: Color(0xFF0D9488),
     connectingAccent: Color(0xFFD97706),
     disconnectedAccent: Color(0xFF64748B),
     errorAccent: Color(0xFFDC2626),
-    activeCardBorder: Color(0xFF2563EB),
-    subtleBorder: Color(0xFFE2E8F0),
+    activeCardBorder: ElarabyTheme.lightAccentColor,
+    subtleBorder: Color(0xFFCBD5E1),
     elevatedSurface: Color(0xFFFFFFFF),
   );
 
@@ -89,9 +89,9 @@ class ElarabyVisualTokens extends ThemeExtension<ElarabyVisualTokens> {
 
     return <BoxShadow>[
       BoxShadow(
-        color: color.withAlpha((40 * clamped).round().clamp(0, 255)),
-        blurRadius: 18 * clamped,
-        offset: const Offset(0, 6),
+        color: color.withAlpha((28 * clamped).round().clamp(0, 255)),
+        blurRadius: 16 * clamped,
+        offset: const Offset(0, 5),
       ),
     ];
   }
@@ -160,6 +160,20 @@ class ElarabyVisualTokens extends ThemeExtension<ElarabyVisualTokens> {
 /// neon glow tokens.
 abstract final class ElarabyTheme {
   static const Color accentColor = Color(0xFF2563EB);
+  static const Color lightAccentColor = Color(0xFF1E56C5);
+
+  /// Subtle dark-mode backdrop gradient transitioning from deep navy blue
+  /// to near-black.
+  static const LinearGradient darkBackgroundGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: <Color>[
+      Color(0xFF0B1528),
+      Color(0xFF070B14),
+      Color(0xFF04060B),
+    ],
+    stops: <double>[0.0, 0.55, 1.0],
+  );
 
   static const Color _darkSurface = Color(0xFF070B14);
   static const Color _darkSurfaceLowest = Color(0xFF0B1120);
@@ -168,19 +182,19 @@ abstract final class ElarabyTheme {
   static const Color _darkSurfaceHigh = Color(0xFF162033);
   static const Color _darkSurfaceHighest = Color(0xFF1E293B);
 
-  static const Color _lightSurface = Color(0xFFF8FAFC);
+  static const Color _lightSurface = Color(0xFFEEF2F6);
   static const Color _lightSurfaceLow = Color(0xFFFFFFFF);
-  static const Color _lightSurfaceContainer = Color(0xFFF1F5F9);
-  static const Color _lightSurfaceHigh = Color(0xFFE2E8F0);
+  static const Color _lightSurfaceContainer = Color(0xFFE6ECF3);
+  static const Color _lightSurfaceHigh = Color(0xFFDCE4EE);
   static const Color _lightSurfaceHighest = Color(0xFFCBD5E1);
 
   static ThemeData light() {
     final baseScheme = ColorScheme.fromSeed(
-      seedColor: accentColor,
+      seedColor: lightAccentColor,
       brightness: Brightness.light,
     );
     final colorScheme = baseScheme.copyWith(
-      primary: accentColor,
+      primary: lightAccentColor,
       onPrimary: Colors.white,
       primaryContainer: const Color(0xFFDBEAFE),
       onPrimaryContainer: const Color(0xFF1E3A8A),
@@ -201,7 +215,7 @@ abstract final class ElarabyTheme {
       surfaceContainerHigh: _lightSurfaceHigh,
       surfaceContainerHighest: _lightSurfaceHighest,
       outline: const Color(0xFF94A3B8),
-      outlineVariant: const Color(0xFFE2E8F0),
+      outlineVariant: const Color(0xFFCBD5E1),
     );
     return _buildTheme(
       colorScheme: colorScheme,
@@ -249,6 +263,7 @@ abstract final class ElarabyTheme {
     required ElarabyVisualTokens tokens,
   }) {
     final isDark = colorScheme.brightness == Brightness.dark;
+    final primaryActionColor = isDark ? accentColor : lightAccentColor;
 
     return ThemeData(
       useMaterial3: true,
@@ -260,7 +275,7 @@ abstract final class ElarabyTheme {
         centerTitle: false,
         elevation: 0,
         scrolledUnderElevation: 0,
-        backgroundColor: colorScheme.surface,
+        backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         foregroundColor: colorScheme.onSurface,
         titleTextStyle: TextStyle(
@@ -271,17 +286,23 @@ abstract final class ElarabyTheme {
         ),
       ),
       cardTheme: CardThemeData(
-        elevation: 0,
+        elevation: isDark ? 2.0 : 1.5,
+        shadowColor: isDark
+            ? const Color(0x40000000)
+            : const Color(0x140F172A),
         margin: EdgeInsets.zero,
         color: colorScheme.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: tokens.subtleBorder),
+          side: BorderSide(
+            color: tokens.subtleBorder.withAlpha(isDark ? 175 : 205),
+            width: 1.0,
+          ),
         ),
       ),
       dividerTheme: DividerThemeData(
-        color: tokens.subtleBorder,
+        color: tokens.subtleBorder.withAlpha(isDark ? 160 : 190),
         thickness: 1,
         space: 1,
       ),
@@ -322,7 +343,7 @@ abstract final class ElarabyTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size(0, 48),
-          backgroundColor: accentColor,
+          backgroundColor: primaryActionColor,
           foregroundColor: Colors.white,
           disabledBackgroundColor: colorScheme.surfaceContainerHighest,
           disabledForegroundColor: colorScheme.onSurfaceVariant,
@@ -372,7 +393,7 @@ abstract final class ElarabyTheme {
             return colorScheme.surfaceContainerHighest.withAlpha(140);
           }
           if (states.contains(WidgetState.selected)) {
-            return accentColor;
+            return primaryActionColor;
           }
           return colorScheme.surfaceContainerHighest;
         }),
@@ -395,7 +416,7 @@ abstract final class ElarabyTheme {
             Set<WidgetState> states,
           ) {
             if (states.contains(WidgetState.selected)) {
-              return accentColor;
+              return primaryActionColor;
             }
             return colorScheme.surfaceContainerLowest;
           }),
@@ -421,7 +442,7 @@ abstract final class ElarabyTheme {
         elevation: 0,
         indicatorColor: isDark
             ? const Color(0x382563EB)
-            : const Color(0x242563EB),
+            : const Color(0x201E56C5),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         iconTheme: WidgetStateProperty.resolveWith<IconThemeData>((
           Set<WidgetState> states,

@@ -3,15 +3,20 @@ package com.elaraby.vpn.vpn
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import com.elaraby.vpn.MainActivity
+import com.elaraby.vpn.R
 import libXray.DialerController
 import libXray.LibXray
 import org.json.JSONObject
@@ -409,41 +414,108 @@ class ElarabyVpnService : VpnService() {
             return
         }
         val manager = getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(LEGACY_NOTIFICATION_CHANNEL_ID) != null) {
+            manager.deleteNotificationChannel(LEGACY_NOTIFICATION_CHANNEL_ID)
+        }
         if (manager.getNotificationChannel(NOTIFICATION_CHANNEL_ID) != null) {
             return
         }
         val channel = NotificationChannel(
             NOTIFICATION_CHANNEL_ID,
             NOTIFICATION_CHANNEL_NAME,
-            NotificationManager.IMPORTANCE_LOW,
+            NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
             setShowBadge(false)
+            setSound(null, null)
+            enableVibration(false)
+            enableLights(false)
         }
         manager.createNotificationChannel(channel)
     }
 
+    private fun pendingIntentFlags(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+    }
+
     private fun buildForegroundNotification(): Notification {
+        val openAppIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
+            this,
+            NOTIFICATION_CONTENT_REQUEST_CODE,
+            openAppIntent,
+            pendingIntentFlags(),
+        )
+
+        val stopIntent = Intent(this, ElarabyVpnService::class.java).apply {
+            action = ACTION_STOP
+        }
+        val stopPendingIntent = PendingIntent.getService(
+            this,
+            NOTIFICATION_STOP_REQUEST_CODE,
+            stopIntent,
+            pendingIntentFlags(),
+        )
+
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val stopAction = Notification.Action.Builder(
+                null,
+                NOTIFICATION_ACTION_DISCONNECT,
+                stopPendingIntent,
+            ).build()
+            builder.addAction(stopAction)
+        } else {
+            @Suppress("DEPRECATION")
+            builder.addAction(0, NOTIFICATION_ACTION_DISCONNECT, stopPendingIntent)
+        }
+
         return builder
-            .setSmallIcon(applicationInfo.icon)
+            .setSmallIcon(R.drawable.ic_stat_elaraby_vpn)
+            .setLargeIcon(createNotificationLargeIcon())
             .setContentTitle("ELARABY VPN")
             .setContentText("VPN service active")
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setContentIntent(contentPendingIntent)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .build()
     }
 
+    private fun createNotificationLargeIcon(): Bitmap {
+        val size = 192
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val background = getDrawable(R.drawable.ic_launcher_background)
+        background?.setBounds(0, 0, size, size)
+        background?.draw(canvas)
+        val foreground = getDrawable(R.drawable.ic_launcher_foreground)
+        foreground?.setBounds(0, 0, size, size)
+        foreground?.draw(canvas)
+        return bitmap
+    }
     companion object {
         const val ACTION_START = "com.elaraby.vpn.action.START"
         const val ACTION_STOP = "com.elaraby.vpn.action.STOP"
 
-        private const val NOTIFICATION_CHANNEL_ID = "elaraby_vpn_status"
+        private const val LEGACY_NOTIFICATION_CHANNEL_ID = "elaraby_vpn_status"
+        private const val NOTIFICATION_CHANNEL_ID = "elaraby_vpn_status_v2"
         private const val NOTIFICATION_CHANNEL_NAME = "VPN Status"
+        private const val NOTIFICATION_ACTION_DISCONNECT = "Disconnect"
         private const val NOTIFICATION_ID = 1001
+        private const val NOTIFICATION_CONTENT_REQUEST_CODE = 1002
+        private const val NOTIFICATION_STOP_REQUEST_CODE = 1003
 
         private const val ENV_XRAY_TUN_FD = "xray.tun.fd"
         private const val METHOD_RUN_XRAY = "runXray"
@@ -461,3 +533,5 @@ class ElarabyVpnService : VpnService() {
         private const val DEFAULT_BOOTSTRAP_DNS_ENDPOINT = "1.1.1.1:53"
     }
 }
+
+

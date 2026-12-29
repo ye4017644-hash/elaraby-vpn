@@ -1,4 +1,4 @@
-{
+﻿{
   "@@locale": "ru",
 
   "appTitle": "ELARABY VPN",
@@ -152,5 +152,11 @@
   "errorSubscriptionFetchFailed": "Не удалось загрузить подписку.",
   "homeServersSectionTitle": "Серверы",
   "homeTestAllButton": "Проверить все",
-  "homeStopTestButton": "Стоп"
+  "homeStopTestButton": "Стоп",
+  "homeRefreshSubscriptions": "Обновить",
+  "homeSubscriptionDaysLeft": "Осталось дней",
+  "homeSubscriptionExpired": "Истекла",
+  "homeSubscriptionUsageUnavailable": "Данные об использовании не предоставлены провайдером",
+  "homeSubscriptionUnlimited": "Безлимит"
 }
+

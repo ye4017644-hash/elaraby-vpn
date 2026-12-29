@@ -1,4 +1,4 @@
-{
+﻿{
   "@@locale": "ar",
 
   "appTitle": "ELARABY VPN",
@@ -152,5 +152,11 @@
   "errorSubscriptionFetchFailed": "تعذّر تنزيل الاشتراك.",
   "homeServersSectionTitle": "الخوادم",
   "homeTestAllButton": "اختبار الكل",
-  "homeStopTestButton": "إيقاف"
+  "homeStopTestButton": "إيقاف",
+  "homeRefreshSubscriptions": "تحديث",
+  "homeSubscriptionDaysLeft": "الأيام المتبقية",
+  "homeSubscriptionExpired": "منتهي",
+  "homeSubscriptionUsageUnavailable": "بيانات الاستهلاك غير متوفرة من المزود",
+  "homeSubscriptionUnlimited": "غير محدود"
 }
+

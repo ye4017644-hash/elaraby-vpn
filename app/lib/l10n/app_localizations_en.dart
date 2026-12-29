@@ -379,4 +379,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeStopTestButton => 'Stop';
+
+  @override
+  String get homeRefreshSubscriptions => 'Refresh';
+
+  @override
+  String get homeSubscriptionDaysLeft => 'Days left';
+
+  @override
+  String get homeSubscriptionExpired => 'Expired';
+
+  @override
+  String get homeSubscriptionUsageUnavailable =>
+      'Usage data not provided by the provider';
+
+  @override
+  String get homeSubscriptionUnlimited => 'Unlimited';
 }

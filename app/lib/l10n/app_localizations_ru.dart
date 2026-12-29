@@ -397,4 +397,20 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get homeStopTestButton => 'Стоп';
+
+  @override
+  String get homeRefreshSubscriptions => 'Обновить';
+
+  @override
+  String get homeSubscriptionDaysLeft => 'Осталось дней';
+
+  @override
+  String get homeSubscriptionExpired => 'Истекла';
+
+  @override
+  String get homeSubscriptionUsageUnavailable =>
+      'Данные об использовании не предоставлены провайдером';
+
+  @override
+  String get homeSubscriptionUnlimited => 'Безлимит';
 }

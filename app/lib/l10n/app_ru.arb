@@ -12,6 +12,7 @@
   "actionSave": "Сохранить",
   "actionImport": "Импорт",
   "actionRefresh": "Обновить",
+  "actionRetry": "Повторить",
   "actionPaste": "Вставить",
   "actionClear": "Очистить",
   "actionClose": "Закрыть",
@@ -149,7 +150,7 @@
   "errorRuntimeStopFailed": "Не удалось корректно остановить VPN-туннель.",
   "errorUnknown": "Произошла непредвиденная ошибка.",
   "errorSubscriptionInvalidUrl": "Ссылки подписок должны использовать HTTPS.",
-  "errorSubscriptionFetchFailed": "Не удалось загрузить подписку.",
+  "errorSubscriptionFetchFailed": "Не удалось подключиться к ссылке подписки в текущей сети. Проверьте интернет и попробуйте снова.",
   "homeServersSectionTitle": "Серверы",
   "homeTestAllButton": "Проверить все",
   "homeStopTestButton": "Стоп",
@@ -159,4 +160,3 @@
   "homeSubscriptionUsageUnavailable": "Данные об использовании не предоставлены провайдером",
   "homeSubscriptionUnlimited": "Безлимит"
 }
-

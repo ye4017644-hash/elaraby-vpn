@@ -37,6 +37,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get actionRefresh => 'Обновить';
 
   @override
+  String get actionRetry => 'Повторить';
+
+  @override
   String get actionPaste => 'Вставить';
 
   @override
@@ -387,7 +390,8 @@ class AppLocalizationsRu extends AppLocalizations {
       'Ссылки подписок должны использовать HTTPS.';
 
   @override
-  String get errorSubscriptionFetchFailed => 'Не удалось загрузить подписку.';
+  String get errorSubscriptionFetchFailed =>
+      'Не удалось подключиться к ссылке подписки в текущей сети. Проверьте интернет и попробуйте снова.';
 
   @override
   String get homeServersSectionTitle => 'Серверы';

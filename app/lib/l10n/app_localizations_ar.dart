@@ -37,6 +37,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get actionRefresh => 'تحديث';
 
   @override
+  String get actionRetry => 'إعادة المحاولة';
+
+  @override
   String get actionPaste => 'لصق';
 
   @override
@@ -371,7 +374,8 @@ class AppLocalizationsAr extends AppLocalizations {
       'يجب أن تستخدم روابط الاشتراكات بروتوكول HTTPS.';
 
   @override
-  String get errorSubscriptionFetchFailed => 'تعذّر تنزيل الاشتراك.';
+  String get errorSubscriptionFetchFailed =>
+      'تعذّر الوصول إلى رابط الاشتراك من شبكتك الحالية. تحقّق من الاتصال أو جرّب مرة أخرى.';
 
   @override
   String get homeServersSectionTitle => 'الخوادم';

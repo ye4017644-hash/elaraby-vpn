@@ -12,6 +12,7 @@
   "actionSave": "Save",
   "actionImport": "Import",
   "actionRefresh": "Refresh",
+  "actionRetry": "Retry",
   "actionPaste": "Paste",
   "actionClear": "Clear",
   "actionClose": "Close",
@@ -149,7 +150,7 @@
   "errorRuntimeStopFailed": "Could not stop the VPN tunnel cleanly.",
   "errorUnknown": "An unexpected error occurred.",
   "errorSubscriptionInvalidUrl": "Subscription links must use HTTPS.",
-  "errorSubscriptionFetchFailed": "Could not download the subscription.",
+  "errorSubscriptionFetchFailed": "Couldn't reach the subscription link on your current network. Check your connection and try again.",
   "homeServersSectionTitle": "Servers",
   "homeTestAllButton": "Test all",
   "homeStopTestButton": "Stop",
@@ -159,4 +160,3 @@
   "homeSubscriptionUsageUnavailable": "Usage data not provided by the provider",
   "homeSubscriptionUnlimited": "Unlimited"
 }
-

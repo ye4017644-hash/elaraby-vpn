@@ -12,6 +12,7 @@
   "actionSave": "حفظ",
   "actionImport": "استيراد",
   "actionRefresh": "تحديث",
+  "actionRetry": "إعادة المحاولة",
   "actionPaste": "لصق",
   "actionClear": "مسح",
   "actionClose": "إغلاق",
@@ -70,9 +71,6 @@
     "placeholders": {
       "name": {
         "type": "String"
-      },
-      "count": {
-        "type": "int"
       }
     }
   },
@@ -149,7 +147,7 @@
   "errorRuntimeStopFailed": "تعذّر إيقاف نفق VPN بشكل سليم.",
   "errorUnknown": "حدث خطأ غير متوقع.",
   "errorSubscriptionInvalidUrl": "يجب أن تستخدم روابط الاشتراكات بروتوكول HTTPS.",
-  "errorSubscriptionFetchFailed": "تعذّر تنزيل الاشتراك.",
+  "errorSubscriptionFetchFailed": "تعذّر الوصول إلى رابط الاشتراك من شبكتك الحالية. تحقّق من الاتصال أو جرّب مرة أخرى.",
   "homeServersSectionTitle": "الخوادم",
   "homeTestAllButton": "اختبار الكل",
   "homeStopTestButton": "إيقاف",
@@ -159,4 +157,3 @@
   "homeSubscriptionUsageUnavailable": "بيانات الاستهلاك غير متوفرة من المزود",
   "homeSubscriptionUnlimited": "غير محدود"
 }
-

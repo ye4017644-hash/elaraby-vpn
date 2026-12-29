@@ -151,6 +151,12 @@ abstract class AppLocalizations {
   /// **'Refresh'**
   String get actionRefresh;
 
+  /// No description provided for @actionRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get actionRetry;
+
   /// No description provided for @actionPaste.
   ///
   /// In en, this message translates to:
@@ -712,7 +718,7 @@ abstract class AppLocalizations {
   /// No description provided for @errorSubscriptionFetchFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not download the subscription.'**
+  /// **'Couldn\'t reach the subscription link on your current network. Check your connection and try again.'**
   String get errorSubscriptionFetchFailed;
 
   /// No description provided for @homeServersSectionTitle.

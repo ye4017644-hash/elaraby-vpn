@@ -37,6 +37,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actionRefresh => 'Refresh';
 
   @override
+  String get actionRetry => 'Retry';
+
+  @override
   String get actionPaste => 'Paste';
 
   @override
@@ -369,7 +372,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorSubscriptionFetchFailed =>
-      'Could not download the subscription.';
+      'Couldn\'t reach the subscription link on your current network. Check your connection and try again.';
 
   @override
   String get homeServersSectionTitle => 'Servers';

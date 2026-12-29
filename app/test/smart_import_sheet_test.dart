@@ -74,6 +74,47 @@ void main() {
     );
   }
 
+  void expectSimpleFetchErrorBanner(
+    WidgetTester tester,
+    AppLocalizations l10n,
+  ) {
+    final errorBannerFinder = find.byKey(SmartImportSheet.errorBannerKey);
+    expect(errorBannerFinder, findsOneWidget);
+
+    expect(
+      find.descendant(
+        of: errorBannerFinder,
+        matching: find.text(l10n.errorSubscriptionFetchFailed),
+      ),
+      findsOneWidget,
+    );
+
+    final retryButtonFinder = find.byKey(SmartImportSheet.retryButtonKey);
+    expect(retryButtonFinder, findsOneWidget);
+    expect(
+      find.descendant(
+        of: retryButtonFinder,
+        matching: find.text(l10n.actionRetry),
+      ),
+      findsOneWidget,
+    );
+
+    final bannerTexts = tester
+        .widgetList<Text>(
+          find.descendant(of: errorBannerFinder, matching: find.byType(Text)),
+        )
+        .map((Text widget) => widget.data ?? '')
+        .join(' ');
+
+    expect(bannerTexts, isNot(contains('private-sub')));
+    expect(bannerTexts, isNot(contains('secret-token')));
+    expect(bannerTexts, isNot(contains('SubscriptionFetchException')));
+    expect(bannerTexts, isNot(contains('DNS')));
+    expect(bannerTexts, isNot(contains('TCP')));
+    expect(bannerTexts, isNot(contains('TLS')));
+    expect(bannerTexts, isNot(contains('HTTP')));
+  }
+
   group('SmartImportSheet', () {
     testWidgets(
       'Arabic RTL previews single VLESS profile with protocol summary and host:port strictly LTR and fires onImported',
@@ -343,7 +384,7 @@ void main() {
     );
 
     testWidgets(
-      'Failed subscription fetch renders localized error without leaking URL or exception details',
+      'Failed subscription fetch renders simple localized error with retry action and zero URL leakage',
       (WidgetTester tester) async {
         final controller = buildController(
           throwOnSubscriptionImport: const SubscriptionFetchException(
@@ -381,21 +422,12 @@ void main() {
         )!;
 
         expect(callbackCalled, isFalse);
-
-        final errorBannerFinder = find.byKey(SmartImportSheet.errorBannerKey);
-        expect(errorBannerFinder, findsOneWidget);
-
-        final errorTextWidget = tester.widget<Text>(
-          find.descendant(of: errorBannerFinder, matching: find.byType(Text)),
-        );
-        expect(errorTextWidget.data, l10n.errorSubscriptionFetchFailed);
-        expect(errorTextWidget.data, isNot(contains('private-sub')));
-        expect(errorTextWidget.data, isNot(contains('secret-token')));
+        expectSimpleFetchErrorBanner(tester, l10n);
       },
     );
 
     testWidgets(
-      'Failed subscription fetch with HTTP status code renders LTR status without leaking URL or exception details',
+      'Failed subscription fetch with HTTP status code renders simple error with retry action and zero URL leakage',
       (WidgetTester tester) async {
         final controller = buildController(
           throwOnSubscriptionImport: const SubscriptionFetchException(
@@ -436,40 +468,18 @@ void main() {
         final l10n = AppLocalizations.of(sheetElement)!;
 
         expect(callbackCalled, isFalse);
-
-        final errorBannerFinder = find.byKey(SmartImportSheet.errorBannerKey);
-        expect(errorBannerFinder, findsOneWidget);
-
-        final errorTextWidget = tester.widget<Text>(
-          find.descendant(of: errorBannerFinder, matching: find.byType(Text)),
-        );
-        expect(
-          errorTextWidget.data,
-          '${l10n.errorSubscriptionFetchFailed} \u2066(HTTP 403)\u2069',
-        );
-        expect(errorTextWidget.data, isNot(contains('private-sub')));
-        expect(errorTextWidget.data, isNot(contains('secret-token')));
-        expect(
-          errorTextWidget.data,
-          isNot(contains('SubscriptionFetchException')),
-        );
+        expectSimpleFetchErrorBanner(tester, l10n);
       },
     );
 
-    for (final entry
-        in const <({SubscriptionFetchStage stage, String expectedTag})>[
-          (stage: SubscriptionFetchStage.dns, expectedTag: 'DNS'),
-          (stage: SubscriptionFetchStage.tcp, expectedTag: 'TCP'),
-          (stage: SubscriptionFetchStage.tls, expectedTag: 'TLS'),
-          (stage: SubscriptionFetchStage.http, expectedTag: 'HTTP'),
-        ]) {
+    for (final stage in SubscriptionFetchStage.values) {
       testWidgets(
-        'Failed subscription fetch at ${entry.expectedTag} stage renders LTR diagnostic tag without leaking URL or exception details',
+        'Failed subscription fetch at ${stage.name} stage renders simple error with retry action and zero technical tags or URL leakage',
         (WidgetTester tester) async {
           final controller = buildController(
             throwOnSubscriptionImport: SubscriptionFetchException(
               SubscriptionFetchErrorCode.fetchFailed,
-              stage: entry.stage,
+              stage: stage,
             ),
           );
 
@@ -504,23 +514,7 @@ void main() {
           final l10n = AppLocalizations.of(sheetElement)!;
 
           expect(callbackCalled, isFalse);
-
-          final errorBannerFinder = find.byKey(SmartImportSheet.errorBannerKey);
-          expect(errorBannerFinder, findsOneWidget);
-
-          final errorTextWidget = tester.widget<Text>(
-            find.descendant(of: errorBannerFinder, matching: find.byType(Text)),
-          );
-          expect(
-            errorTextWidget.data,
-            '${l10n.errorSubscriptionFetchFailed} \u2066(${entry.expectedTag})\u2069',
-          );
-          expect(errorTextWidget.data, isNot(contains('private-sub')));
-          expect(errorTextWidget.data, isNot(contains('secret-token')));
-          expect(
-            errorTextWidget.data,
-            isNot(contains('SubscriptionFetchException')),
-          );
+          expectSimpleFetchErrorBanner(tester, l10n);
         },
       );
     }

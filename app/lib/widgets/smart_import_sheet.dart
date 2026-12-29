@@ -52,6 +52,7 @@ class SmartImportSheet extends StatefulWidget {
   static const Key subscriptionNameFieldKey = Key('smart_import_sub_name');
   static const Key submitButtonKey = Key('smart_import_submit_button');
   static const Key errorBannerKey = Key('smart_import_error_banner');
+  static const Key retryButtonKey = Key('smart_import_retry_button');
 
   final ElarabyAppController controller;
   final ValueChanged<SmartImportOutcome>? onImported;
@@ -113,6 +114,11 @@ class _SmartImportSheetState extends State<SmartImportSheet> {
     return _preview.kind == ImportInputKind.profile ||
         _preview.kind == ImportInputKind.jsonConfig ||
         _preview.kind == ImportInputKind.subscription;
+  }
+
+  bool get _canRetrySubmit {
+    return _canSubmit &&
+        (_submitFetchException != null || _submitEngineError != null);
   }
 
   void _handleInputChanged(String value) {
@@ -369,6 +375,9 @@ class _SmartImportSheetState extends State<SmartImportSheet> {
               foregroundColor: colorScheme.onErrorContainer,
               borderColor: tokens.errorAccent.withAlpha(110),
               message: errorText,
+              actionKey: SmartImportSheet.retryButtonKey,
+              actionLabel: _canRetrySubmit ? l10n.actionRetry : null,
+              onAction: _canRetrySubmit ? _handleSubmit : null,
             ),
           ],
           const SizedBox(height: 20),
@@ -616,6 +625,9 @@ class _StatusBanner extends StatelessWidget {
     required this.foregroundColor,
     required this.message,
     this.borderColor,
+    this.actionKey,
+    this.actionLabel,
+    this.onAction,
   });
 
   final IconData icon;
@@ -623,6 +635,9 @@ class _StatusBanner extends StatelessWidget {
   final Color foregroundColor;
   final String message;
   final Color? borderColor;
+  final Key? actionKey;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -635,19 +650,40 @@ class _StatusBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: borderColor != null ? Border.all(color: borderColor!) : null,
       ),
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(icon, size: 20, color: foregroundColor),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: foregroundColor,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Icon(icon, size: 20, color: foregroundColor),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  message,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: foregroundColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (actionLabel != null && onAction != null) ...<Widget>[
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton.icon(
+                key: actionKey,
+                onPressed: onAction,
+                style: TextButton.styleFrom(
+                  foregroundColor: foregroundColor,
+                  visualDensity: VisualDensity.compact,
+                ),
+                icon: const Icon(Icons.refresh, size: 18),
+                label: Text(actionLabel!),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );

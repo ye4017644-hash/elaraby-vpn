@@ -45,10 +45,7 @@ extension EngineErrorCodeL10n on AppLocalizations {
     return switch (code) {
       SubscriptionFetchErrorCode.invalidUrl => errorSubscriptionInvalidUrl,
       SubscriptionFetchErrorCode.responseTooLarge => errorInputTooLarge,
-      SubscriptionFetchErrorCode.fetchFailed => _localizeFetchFailed(
-          statusCode: statusCode,
-          stage: stage,
-        ),
+      SubscriptionFetchErrorCode.fetchFailed => errorSubscriptionFetchFailed,
     };
   }
 
@@ -58,37 +55,5 @@ extension EngineErrorCodeL10n on AppLocalizations {
       statusCode: exception.statusCode,
       stage: exception.stage,
     );
-  }
-
-  String _localizeFetchFailed({
-    int? statusCode,
-    SubscriptionFetchStage? stage,
-  }) {
-    final tag = _formatFetchDiagnosticTag(
-      statusCode: statusCode,
-      stage: stage,
-    );
-    if (tag == null) {
-      return errorSubscriptionFetchFailed;
-    }
-    return '$errorSubscriptionFetchFailed \u2066($tag)\u2069';
-  }
-
-  String? _formatFetchDiagnosticTag({
-    int? statusCode,
-    SubscriptionFetchStage? stage,
-  }) {
-    if (statusCode != null) {
-      return 'HTTP $statusCode';
-    }
-    if (stage == null) {
-      return null;
-    }
-    return switch (stage) {
-      SubscriptionFetchStage.dns => 'DNS',
-      SubscriptionFetchStage.tcp => 'TCP',
-      SubscriptionFetchStage.tls => 'TLS',
-      SubscriptionFetchStage.http => 'HTTP',
-    };
   }
 }

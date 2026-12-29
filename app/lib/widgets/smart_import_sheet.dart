@@ -28,9 +28,15 @@ final class SubscriptionImportOutcome extends SmartImportOutcome {
   final SubscriptionImportResult result;
 }
 
-/// Single-input import sheet that auto-detects proxy profile URIs and HTTPS
-/// subscription URLs, previews parsed metadata in LTR, and surfaces only
-/// localized standardized errors.
+final class JsonConfigImportOutcome extends SmartImportOutcome {
+  const JsonConfigImportOutcome(this.result);
+
+  final JsonImportResult result;
+}
+
+/// Single-input import sheet that auto-detects proxy profile URIs, Xray JSON,
+/// and HTTPS subscription URLs, previews parsed metadata in LTR, and surfaces
+/// only localized standardized errors.
 class SmartImportSheet extends StatefulWidget {
   const SmartImportSheet({
     super.key,
@@ -105,6 +111,7 @@ class _SmartImportSheetState extends State<SmartImportSheet> {
   bool get _canSubmit {
     if (_isImporting) return false;
     return _preview.kind == ImportInputKind.profile ||
+        _preview.kind == ImportInputKind.jsonConfig ||
         _preview.kind == ImportInputKind.subscription;
   }
 
@@ -183,6 +190,9 @@ class _SmartImportSheetState extends State<SmartImportSheet> {
           rawInput,
         );
         outcome = ProfileImportOutcome(profile);
+      } else if (kind == ImportInputKind.jsonConfig) {
+        final result = await widget.controller.importXrayJson(rawInput);
+        outcome = JsonConfigImportOutcome(result);
       } else {
         final result = await widget.controller.importSubscriptionUrl(
           rawInput,
@@ -279,11 +289,11 @@ class _SmartImportSheetState extends State<SmartImportSheet> {
             controller: _inputController,
             enabled: !_isImporting,
             textDirection: TextDirection.ltr,
-            keyboardType: TextInputType.url,
+            keyboardType: TextInputType.multiline,
             autocorrect: false,
             enableSuggestions: false,
             minLines: 1,
-            maxLines: 3,
+            maxLines: 5,
             onChanged: _handleInputChanged,
             decoration: InputDecoration(
               labelText: l10n.importInputLabel,
@@ -323,6 +333,17 @@ class _SmartImportSheetState extends State<SmartImportSheet> {
               _preview.profile != null) ...<Widget>[
             const SizedBox(height: 16),
             _ProfilePreviewCard(profile: _preview.profile!),
+          ],
+          if (_preview.kind == ImportInputKind.jsonConfig &&
+              _preview.profiles.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 16),
+            if (_preview.profile != null)
+              _ProfilePreviewCard(profile: _preview.profile!)
+            else
+              _JsonProfilesPreviewCard(
+                profiles: _preview.profiles,
+                rejectedCount: _preview.rejectedCount,
+              ),
           ],
           if (_preview.kind == ImportInputKind.subscription &&
               _preview.subscriptionUri != null) ...<Widget>[
@@ -430,6 +451,74 @@ class _ProfilePreviewCard extends StatelessWidget {
               label: l10n.importServerLabel,
               technicalValue: '${profile.server}:${profile.port}',
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _JsonProfilesPreviewCard extends StatelessWidget {
+  const _JsonProfilesPreviewCard({
+    required this.profiles,
+    required this.rejectedCount,
+  });
+
+  final List<Profile> profiles;
+  final int rejectedCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    final protocols =
+        profiles
+            .map((Profile p) => p.protocol.name.toUpperCase())
+            .toSet()
+            .toList()
+          ..sort();
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Icon(Icons.data_object, size: 18, color: colorScheme.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.importDetectedProfile,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: colorScheme.primary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              l10n.profilesCountLabel(profiles.length),
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            _PreviewMetaRow(
+              label: l10n.importProtocolLabel,
+              technicalValue: protocols.join(', '),
+            ),
+            if (rejectedCount > 0) ...<Widget>[
+              const SizedBox(height: 6),
+              LtrText(
+                'Xray JSON: ${profiles.length} / ${profiles.length + rejectedCount}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ],
         ),
       ),

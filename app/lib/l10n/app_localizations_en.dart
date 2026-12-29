@@ -370,4 +370,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get errorSubscriptionFetchFailed =>
       'Could not download the subscription.';
+
+  @override
+  String get homeServersSectionTitle => 'Servers';
+
+  @override
+  String get homeTestAllButton => 'Test all';
+
+  @override
+  String get homeStopTestButton => 'Stop';
 }

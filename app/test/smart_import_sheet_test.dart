@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:elaraby_app/core/app_theme_store.dart';
@@ -523,6 +524,75 @@ void main() {
         },
       );
     }
+
+    testWidgets(
+      'pasted Xray JSON previews and imports via JsonConfigImportOutcome',
+      (WidgetTester tester) async {
+        final controller = buildController();
+        SmartImportOutcome? capturedOutcome;
+
+        final xrayJson = jsonEncode(<String, dynamic>{
+          'remarks': 'Direct-JSON-Node',
+          'outbounds': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'protocol': 'trojan',
+              'settings': <String, dynamic>{
+                'servers': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'address': 'json-trojan.example.com',
+                    'port': 443,
+                    'password': 'secret-trojan-password',
+                  },
+                ],
+              },
+              'streamSettings': <String, dynamic>{
+                'network': 'tcp',
+                'security': 'tls',
+                'tlsSettings': <String, dynamic>{
+                  'serverName': 'json-trojan.example.com',
+                },
+              },
+            },
+          ],
+        });
+
+        await tester.pumpWidget(
+          wrapSheet(
+            locale: const Locale('en'),
+            child: SmartImportSheet(
+              controller: controller,
+              onImported: (SmartImportOutcome outcome) {
+                capturedOutcome = outcome;
+              },
+            ),
+          ),
+        );
+
+        await tester.enterText(
+          find.byKey(SmartImportSheet.inputFieldKey),
+          xrayJson,
+        );
+        await tester.pump();
+
+        expect(find.text('Direct-JSON-Node'), findsOneWidget);
+        expect(find.text('json-trojan.example.com:443'), findsOneWidget);
+
+        final submitFinder = find.byKey(SmartImportSheet.submitButtonKey);
+        expect(tester.widget<FilledButton>(submitFinder).onPressed, isNotNull);
+
+        await tester.ensureVisible(submitFinder);
+        await tester.pump();
+        await tester.tap(submitFinder);
+        await tester.pump();
+        await tester.pump();
+
+        expect(capturedOutcome, isA<JsonConfigImportOutcome>());
+        final jsonOutcome = capturedOutcome! as JsonConfigImportOutcome;
+        expect(jsonOutcome.result.importedCount, 1);
+        expect(controller.profiles, hasLength(1));
+        expect(controller.profiles.single.server, 'json-trojan.example.com');
+      },
+    );
   });
 }
 
@@ -541,6 +611,7 @@ class _InMemoryTestAppController extends ElarabyAppController {
 
   final UriParser _testUriParser = UriParser();
   final SubscriptionParser _testSubscriptionParser = SubscriptionParser();
+  final XrayJsonParser _testXrayJsonParser = XrayJsonParser();
   final List<Profile> _savedProfiles = <Profile>[];
   final List<Subscription> _savedSubscriptions = <Subscription>[];
 
@@ -560,6 +631,28 @@ class _InMemoryTestAppController extends ElarabyAppController {
     _savedProfiles.add(profile);
     notifyListeners();
     return profile;
+  }
+
+  @override
+  Future<JsonImportResult> importXrayJson(String rawJson) async {
+    final parseResult = _testXrayJsonParser.parse(
+      rawJson.trim(),
+      source: ProfileSource.manual,
+    );
+    if (parseResult.profiles.isEmpty) {
+      final code = parseResult.errors.isNotEmpty
+          ? parseResult.errors.first.code
+          : EngineErrorCode.invalidJson;
+      throw EngineException(code);
+    }
+    _savedProfiles.addAll(parseResult.profiles);
+    notifyListeners();
+    return JsonImportResult(
+      profiles: parseResult.profiles,
+      importedCount: parseResult.profiles.length,
+      skippedDuplicates: parseResult.skippedDuplicates,
+      rejectedCount: parseResult.errors.length,
+    );
   }
 
   @override

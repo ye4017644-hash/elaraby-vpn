@@ -2,17 +2,19 @@ import 'package:elaraby_engine/models/models.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/elaraby_app_controller.dart';
+import '../core/server_latency_tester.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/error_code_l10n.dart';
 import '../theme/elaraby_theme.dart';
 import '../widgets/elaraby_logo.dart';
+import '../widgets/latency_badge.dart';
 import '../widgets/ltr_text.dart';
 import '../widgets/protocol_summary.dart';
 import '../widgets/smart_import_sheet.dart';
 
 /// Primary VPN home screen reflecting real [EngineConnectionState] from
-/// [ElarabyAppController], with active profile display and standardized
-/// zero-leakage error reporting.
+/// [ElarabyAppController], with active profile display, quick server switching,
+/// real TCP latency badges, and standardized zero-leakage error reporting.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -28,6 +30,11 @@ class HomeScreen extends StatefulWidget {
   static const Key noProfileCardKey = Key('home_no_profile_card');
   static const Key importButtonKey = Key('home_import_button');
   static const Key openProfilesButtonKey = Key('home_open_profiles_button');
+  static const Key serversSectionKey = Key('home_servers_section');
+  static const Key testAllLatenciesButtonKey = Key('home_test_all_latencies');
+
+  static Key quickServerRowKey(String id) => Key('home_server_row_$id');
+  static Key quickServerLatencyKey(String id) => Key('home_server_latency_$id');
 
   final ElarabyAppController controller;
   final VoidCallback? onOpenProfiles;
@@ -106,6 +113,30 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  Future<void> _handleQuickSelectProfile(Profile profile) async {
+    if (profile.id == widget.controller.activeProfileId) return;
+    if (_errorBannerDismissed) {
+      setState(() {
+        _errorBannerDismissed = false;
+      });
+    }
+    try {
+      await widget.controller.selectActiveProfile(profile.id);
+    } on EngineException {
+      // Controller already records and notifies standardized error code.
+    } catch (_) {
+      // Handled safely without leaking raw exceptions.
+    }
+  }
+
+  Future<void> _handleToggleLatencyTest() async {
+    if (widget.controller.isTestingLatencies) {
+      widget.controller.cancelLatencyTests();
+    } else {
+      await widget.controller.testAllProfileLatencies();
+    }
+  }
+
   Future<void> _openImportSheet() async {
     final outcome = await SmartImportSheet.show(
       context,
@@ -120,6 +151,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final message = switch (outcome) {
       ProfileImportOutcome() => l10n.importProfileSaved,
+      JsonConfigImportOutcome(:final result) =>
+        result.importedCount == 1
+            ? l10n.importProfileSaved
+            : l10n.importSubscriptionSaved(result.importedCount),
       SubscriptionImportOutcome(:final result) => l10n.importSubscriptionSaved(
         result.importedCount,
       ),
@@ -162,6 +197,7 @@ class _HomeScreenState extends State<HomeScreen> {
         final connectionState = widget.controller.connectionState;
         final status = connectionState.status;
         final activeProfile = widget.controller.activeProfile;
+        final profiles = widget.controller.profiles;
         final errorMessage = _resolveErrorMessage(l10n, widget.controller);
 
         final isTransitioning =
@@ -387,6 +423,17 @@ class _HomeScreenState extends State<HomeScreen> {
                     onImport: _openImportSheet,
                     onOpenProfiles: widget.onOpenProfiles,
                   ),
+                if (profiles.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 24),
+                  _QuickServersSection(
+                    profiles: profiles,
+                    activeProfileId: widget.controller.activeProfileId,
+                    isTestingLatencies: widget.controller.isTestingLatencies,
+                    latencyForProfile: widget.controller.latencyForProfile,
+                    onToggleTestAll: _handleToggleLatencyTest,
+                    onSelectProfile: _handleQuickSelectProfile,
+                  ),
+                ],
               ],
             ),
           ),
@@ -483,6 +530,148 @@ class _ActiveProfileCard extends StatelessWidget {
               Icon(Icons.chevron_right, color: colorScheme.onSurfaceVariant),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickServersSection extends StatelessWidget {
+  const _QuickServersSection({
+    required this.profiles,
+    required this.activeProfileId,
+    required this.isTestingLatencies,
+    required this.latencyForProfile,
+    required this.onToggleTestAll,
+    required this.onSelectProfile,
+  });
+
+  final List<Profile> profiles;
+  final String? activeProfileId;
+  final bool isTestingLatencies;
+  final ServerLatencyResult Function(String profileId) latencyForProfile;
+  final VoidCallback onToggleTestAll;
+  final ValueChanged<Profile> onSelectProfile;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Column(
+      key: HomeScreen.serversSectionKey,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                l10n.homeServersSectionTitle,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            TextButton.icon(
+              key: HomeScreen.testAllLatenciesButtonKey,
+              onPressed: onToggleTestAll,
+              icon: Icon(
+                isTestingLatencies ? Icons.stop_rounded : Icons.speed_rounded,
+                size: 18,
+              ),
+              label: Text(
+                isTestingLatencies
+                    ? l10n.homeStopTestButton
+                    : l10n.homeTestAllButton,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: <Widget>[
+              for (var i = 0; i < profiles.length; i++) ...<Widget>[
+                if (i > 0) const Divider(height: 1),
+                _QuickServerRow(
+                  profile: profiles[i],
+                  isActive: profiles[i].id == activeProfileId,
+                  latency: latencyForProfile(profiles[i].id),
+                  onTap: () => onSelectProfile(profiles[i]),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _QuickServerRow extends StatelessWidget {
+  const _QuickServerRow({
+    required this.profile,
+    required this.isActive,
+    required this.latency,
+    required this.onTap,
+  });
+
+  final Profile profile;
+  final bool isActive;
+  final ServerLatencyResult latency;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return InkWell(
+      key: HomeScreen.quickServerRowKey(profile.id),
+      onTap: onTap,
+      child: Container(
+        color: isActive
+            ? colorScheme.primaryContainer.withValues(alpha: 0.22)
+            : null,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              isActive
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked,
+              size: 18,
+              color: isActive
+                  ? colorScheme.primary
+                  : colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    profile.name,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 4),
+                  ProtocolSummaryBadge(profile: profile, compact: true),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            KeyedSubtree(
+              key: HomeScreen.quickServerLatencyKey(profile.id),
+              child: LatencyBadge(result: latency),
+            ),
+          ],
         ),
       ),
     );

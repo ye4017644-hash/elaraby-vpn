@@ -105,6 +105,12 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     switch (outcome) {
       case ProfileImportOutcome():
         _showSnackBar(l10n.importProfileSaved);
+      case JsonConfigImportOutcome(:final result):
+        _showSnackBar(
+          result.importedCount == 1
+              ? l10n.importProfileSaved
+              : l10n.importSubscriptionSaved(result.importedCount),
+        );
       case SubscriptionImportOutcome(:final result):
         _showSnackBar(l10n.importSubscriptionSaved(result.importedCount));
     }

@@ -12,27 +12,47 @@ import 'android_storage_paths.dart';
 import 'android_vpn_runtime.dart';
 import 'app_device_id_store.dart';
 import 'app_theme_store.dart';
+import 'server_latency_tester.dart';
 import 'subscription_fetcher.dart';
 
-enum ImportInputKind { profile, subscription, unrecognized }
+enum ImportInputKind { profile, jsonConfig, subscription, unrecognized }
 
 /// Result of inspecting pasted/typed input before persisting it.
 class ImportPreview {
   const ImportPreview({
     required this.kind,
     this.profile,
+    this.profiles = const <Profile>[],
     this.subscriptionUri,
     this.isHysteria2 = false,
+    this.rejectedCount = 0,
     this.engineErrorCode,
     this.fetchErrorCode,
   });
 
   final ImportInputKind kind;
   final Profile? profile;
+  final List<Profile> profiles;
   final Uri? subscriptionUri;
   final bool isHysteria2;
+  final int rejectedCount;
   final EngineErrorCode? engineErrorCode;
   final SubscriptionFetchErrorCode? fetchErrorCode;
+}
+
+/// Summary returned after importing pasted Xray JSON configuration(s).
+class JsonImportResult {
+  const JsonImportResult({
+    required this.profiles,
+    required this.importedCount,
+    required this.skippedDuplicates,
+    required this.rejectedCount,
+  });
+
+  final List<Profile> profiles;
+  final int importedCount;
+  final int skippedDuplicates;
+  final int rejectedCount;
 }
 
 /// Summary returned after importing or refreshing a subscription.
@@ -71,6 +91,8 @@ class ElarabyAppController extends ChangeNotifier {
     SubscriptionFetcher subscriptionFetcher = const SubscriptionFetcher(),
     UriParser? uriParser,
     SubscriptionParser? subscriptionParser,
+    XrayJsonParser? xrayJsonParser,
+    ServerLatencyTester latencyTester = const ServerLatencyTester(),
     DateTime Function()? clock,
     bool ownsConnectionController = true,
   }) : _vaultRepository = vaultRepository,
@@ -81,6 +103,8 @@ class ElarabyAppController extends ChangeNotifier {
        _subscriptionFetcher = subscriptionFetcher,
        _uriParser = uriParser ?? UriParser(),
        _subscriptionParser = subscriptionParser ?? SubscriptionParser(),
+       _xrayJsonParser = xrayJsonParser ?? XrayJsonParser(),
+       _latencyTester = latencyTester,
        _clock = clock ?? _defaultUtcClock,
        _ownsConnectionController = ownsConnectionController,
        _connectionState = connectionController.currentState;
@@ -104,9 +128,13 @@ class ElarabyAppController extends ChangeNotifier {
   final SubscriptionFetcher _subscriptionFetcher;
   final UriParser _uriParser;
   final SubscriptionParser _subscriptionParser;
+  final XrayJsonParser _xrayJsonParser;
+  final ServerLatencyTester _latencyTester;
   final DateTime Function() _clock;
   final bool _ownsConnectionController;
   final Random _random = Random.secure();
+  final Map<String, ServerLatencyResult> _latencies =
+      <String, ServerLatencyResult>{};
 
   StreamSubscription<EngineConnectionState>? _connectionSubscription;
 
@@ -119,6 +147,8 @@ class ElarabyAppController extends ChangeNotifier {
   bool _isInitialized = false;
   bool _isBusy = false;
   bool _disposed = false;
+  bool _isTestingLatencies = false;
+  int _latencyTestGeneration = 0;
   EngineErrorCode? _lastEngineError;
   SubscriptionFetchErrorCode? _lastFetchError;
 
@@ -223,6 +253,15 @@ class ElarabyAppController extends ChangeNotifier {
   EngineErrorCode? get lastEngineError => _lastEngineError;
   SubscriptionFetchErrorCode? get lastFetchError => _lastFetchError;
 
+  bool get isTestingLatencies => _isTestingLatencies;
+
+  Map<String, ServerLatencyResult> get latencies =>
+      Map<String, ServerLatencyResult>.unmodifiable(_latencies);
+
+  ServerLatencyResult latencyForProfile(String profileId) {
+    return _latencies[profileId] ?? const ServerLatencyResult.untested();
+  }
+
   /// Loads locale/theme preferences, the encrypted vault first, and then the
   /// encrypted app-scoped device ID store, and subscribes to real VPN runtime
   /// state updates.
@@ -290,8 +329,8 @@ class ElarabyAppController extends ChangeNotifier {
     }
   }
 
-  /// Immediately classifies pasted input as a single proxy URI, HTTPS
-  /// subscription URL, or unrecognized link without mutating state.
+  /// Immediately classifies pasted input as a single proxy URI, Xray JSON,
+  /// HTTPS subscription URL, or unrecognized link without mutating state.
   ImportPreview inspectImportInput(String rawInput) {
     final trimmed = rawInput.trim();
     if (trimmed.isEmpty) {
@@ -311,6 +350,46 @@ class ElarabyAppController extends ChangeNotifier {
         kind: ImportInputKind.unrecognized,
         fetchErrorCode: SubscriptionFetchErrorCode.invalidUrl,
       );
+    }
+
+    if (XrayJsonParser.looksLikeJson(trimmed)) {
+      try {
+        final parseResult = _xrayJsonParser.parse(
+          trimmed,
+          source: ProfileSource.manual,
+        );
+        final validProfiles = _filterRoutableSubscriptionProfiles(
+          parseResult.profiles,
+        );
+        if (validProfiles.isEmpty) {
+          final errorCode = parseResult.errors.isNotEmpty
+              ? parseResult.errors.first.code
+              : EngineErrorCode.invalidHost;
+          return ImportPreview(
+            kind: ImportInputKind.unrecognized,
+            engineErrorCode: errorCode,
+          );
+        }
+        return ImportPreview(
+          kind: ImportInputKind.jsonConfig,
+          profile: validProfiles.length == 1 ? validProfiles.single : null,
+          profiles: validProfiles,
+          isHysteria2: validProfiles.any(
+            (Profile p) => p.protocol == VpnProtocol.hysteria2,
+          ),
+          rejectedCount: parseResult.errors.length,
+        );
+      } on EngineException catch (e) {
+        return ImportPreview(
+          kind: ImportInputKind.unrecognized,
+          engineErrorCode: e.code,
+        );
+      } catch (_) {
+        return const ImportPreview(
+          kind: ImportInputKind.unrecognized,
+          engineErrorCode: EngineErrorCode.invalidJson,
+        );
+      }
     }
 
     try {
@@ -350,6 +429,76 @@ class ElarabyAppController extends ChangeNotifier {
       _vault = updatedVault;
       _notifySafe();
       return profile;
+    } on EngineException catch (e) {
+      _lastEngineError = e.code;
+      _notifySafe();
+      rethrow;
+    } catch (_) {
+      _lastEngineError = EngineErrorCode.unknown;
+      _notifySafe();
+      throw const EngineException(EngineErrorCode.unknown);
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  /// Parses pasted Xray JSON configuration(s), filters out unroutable
+  /// placeholder hosts and duplicates already in the vault, and persists the
+  /// valid profiles into the encrypted vault.
+  Future<JsonImportResult> importXrayJson(String rawJson) async {
+    _clearErrorsInternal();
+    _setBusy(true);
+    try {
+      final parseResult = _xrayJsonParser.parse(
+        rawJson.trim(),
+        source: ProfileSource.manual,
+      );
+      final validProfiles = _filterRoutableSubscriptionProfiles(
+        parseResult.profiles,
+      );
+
+      if (validProfiles.isEmpty) {
+        final errorCode = parseResult.errors.isNotEmpty
+            ? parseResult.errors.first.code
+            : EngineErrorCode.invalidHost;
+        throw EngineException(errorCode);
+      }
+
+      final existingProfiles = _vault.profiles;
+      final profilesToSave = <Profile>[];
+      var skippedDuplicates = parseResult.skippedDuplicates;
+
+      for (final candidate in validProfiles) {
+        final alreadyInVault = existingProfiles.any(
+          (Profile existing) => areConnectionEquivalent(existing, candidate),
+        );
+        if (alreadyInVault) {
+          skippedDuplicates++;
+        } else {
+          profilesToSave.add(candidate);
+        }
+      }
+
+      var updatedVault = _vault;
+      for (final profile in profilesToSave) {
+        updatedVault = await _vaultRepository.upsertProfile(profile);
+      }
+
+      if (updatedVault.activeProfileId == null && profilesToSave.isNotEmpty) {
+        updatedVault = await _vaultRepository.setActiveProfile(
+          profilesToSave.first.id,
+        );
+      }
+
+      _vault = updatedVault;
+      _notifySafe();
+
+      return JsonImportResult(
+        profiles: List<Profile>.unmodifiable(profilesToSave),
+        importedCount: profilesToSave.length,
+        skippedDuplicates: skippedDuplicates,
+        rejectedCount: parseResult.errors.length,
+      );
     } on EngineException catch (e) {
       _lastEngineError = e.code;
       _notifySafe();
@@ -438,6 +587,7 @@ class ElarabyAppController extends ChangeNotifier {
       }
 
       _vault = updatedVault;
+      _pruneStaleLatencies();
       _notifySafe();
 
       final savedSub = _findSubscriptionById(subscription.id) ?? subscription;
@@ -510,6 +660,7 @@ class ElarabyAppController extends ChangeNotifier {
         await _disconnectSafely();
       }
       _vault = await _vaultRepository.deleteProfile(profileId);
+      _pruneStaleLatencies();
       _notifySafe();
     } on EngineException catch (e) {
       _lastEngineError = e.code;
@@ -533,6 +684,7 @@ class ElarabyAppController extends ChangeNotifier {
         await _disconnectSafely();
       }
       _vault = await _vaultRepository.deleteSubscription(subscriptionId);
+      _pruneStaleLatencies();
       _notifySafe();
     } on EngineException catch (e) {
       _lastEngineError = e.code;
@@ -541,6 +693,94 @@ class ElarabyAppController extends ChangeNotifier {
     } finally {
       _setBusy(false);
     }
+  }
+
+  /// Probes a single saved profile via TCP handshake and updates its cached
+  /// latency state. UDP-only protocols (such as Hysteria2) report
+  /// [ServerLatencyStatus.notApplicable].
+  Future<ServerLatencyResult> testProfileLatency(String profileId) async {
+    final profile = _findProfileById(profileId);
+    if (profile == null) {
+      return const ServerLatencyResult.untested();
+    }
+
+    if (!ServerLatencyTester.supportsTcpProbe(profile)) {
+      const result = ServerLatencyResult.notApplicable();
+      _latencies[profileId] = result;
+      _notifySafe();
+      return result;
+    }
+
+    final generation = _latencyTestGeneration;
+    _latencies[profileId] = const ServerLatencyResult.testing();
+    _notifySafe();
+
+    final result = await _latencyTester.testProfile(profile);
+    if (_disposed ||
+        generation != _latencyTestGeneration ||
+        _findProfileById(profileId) == null) {
+      return result;
+    }
+
+    _latencies[profileId] = result;
+    _notifySafe();
+    return result;
+  }
+
+  /// Probes all currently saved profiles with bounded concurrency, updating
+  /// listeners incrementally as each probe finishes.
+  Future<void> testAllProfileLatencies() async {
+    final snapshot = List<Profile>.of(_vault.profiles);
+    final generation = ++_latencyTestGeneration;
+
+    if (snapshot.isEmpty) {
+      _latencies.clear();
+      _isTestingLatencies = false;
+      _notifySafe();
+      return;
+    }
+
+    _isTestingLatencies = true;
+    for (final profile in snapshot) {
+      _latencies[profile.id] = ServerLatencyTester.supportsTcpProbe(profile)
+          ? const ServerLatencyResult.testing()
+          : const ServerLatencyResult.notApplicable();
+    }
+    _notifySafe();
+
+    try {
+      await _latencyTester.testAll(
+        snapshot,
+        isCancelled: () => _disposed || generation != _latencyTestGeneration,
+        onResult: (String profileId, ServerLatencyResult result) {
+          if (_disposed ||
+              generation != _latencyTestGeneration ||
+              _findProfileById(profileId) == null) {
+            return;
+          }
+          _latencies[profileId] = result;
+          _notifySafe();
+        },
+      );
+    } finally {
+      if (!_disposed && generation == _latencyTestGeneration) {
+        _isTestingLatencies = false;
+        _notifySafe();
+      }
+    }
+  }
+
+  /// Cancels any in-flight batch latency test and resets unfinished items to
+  /// [ServerLatencyStatus.untested].
+  void cancelLatencyTests() {
+    if (!_isTestingLatencies) return;
+    _latencyTestGeneration++;
+    _latencies.removeWhere(
+      (_, ServerLatencyResult value) =>
+          value.status == ServerLatencyStatus.testing,
+    );
+    _isTestingLatencies = false;
+    _notifySafe();
   }
 
   /// Persists the explicit opt-in consent flag for sending the app-scoped
@@ -672,6 +912,18 @@ class ElarabyAppController extends ChangeNotifier {
     }
   }
 
+  Profile? _findProfileById(String profileId) {
+    for (final profile in _vault.profiles) {
+      if (profile.id == profileId) return profile;
+    }
+    return null;
+  }
+
+  void _pruneStaleLatencies() {
+    final validIds = _vault.profiles.map((Profile p) => p.id).toSet();
+    _latencies.removeWhere((String id, _) => !validIds.contains(id));
+  }
+
   Subscription? _findSubscriptionByUrl(String normalizedUrl) {
     for (final sub in _vault.subscriptions) {
       if (sub.url == normalizedUrl) return sub;
@@ -715,6 +967,8 @@ class ElarabyAppController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _latencyTestGeneration++;
+    _isTestingLatencies = false;
     _disposed = true;
     unawaited(_connectionSubscription?.cancel());
     if (_ownsConnectionController) {

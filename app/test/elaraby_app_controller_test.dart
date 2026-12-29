@@ -7,6 +7,7 @@ import 'package:elaraby_app/core/android_storage_paths.dart';
 import 'package:elaraby_app/core/app_device_id_store.dart';
 import 'package:elaraby_app/core/app_theme_store.dart';
 import 'package:elaraby_app/core/elaraby_app_controller.dart';
+import 'package:elaraby_app/core/server_latency_tester.dart';
 import 'package:elaraby_app/core/subscription_fetcher.dart';
 import 'package:elaraby_engine/models/models.dart';
 import 'package:elaraby_engine/runtime/runtime.dart';
@@ -69,6 +70,7 @@ void main() {
   buildHarness({
     required Directory dir,
     SubscriptionFetcher? subscriptionFetcher,
+    ServerLatencyTester? latencyTester,
     DateTime Function()? clock,
   }) {
     final paths = AppStoragePaths.fromBaseDir(dir.path);
@@ -105,6 +107,7 @@ void main() {
       themeStore: themeStore,
       connectionController: connectionController,
       subscriptionFetcher: subscriptionFetcher ?? _FakeSubscriptionFetcher(),
+      latencyTester: latencyTester ?? const ServerLatencyTester(),
       clock: clock ?? () => DateTime.utc(2026, 12, 22, 12, 0, 0),
     );
     addTearDown(controller.dispose);
@@ -241,6 +244,88 @@ void main() {
         );
       },
     );
+
+    test('inspects and imports pasted Xray JSON, filters dummy hosts, and deduplicates against vault', () async {
+      final dir = createTempDir();
+      final harness = buildHarness(dir: dir);
+      await harness.controller.initialize();
+
+      final xrayJson = jsonEncode(<Map<String, dynamic>>[
+        <String, dynamic>{
+          'remarks': 'JSON-VLESS',
+          'outbounds': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'protocol': 'vless',
+              'settings': <String, dynamic>{
+                'vnext': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'address': 'json-node.example.com',
+                    'port': 443,
+                    'users': <Map<String, dynamic>>[
+                      <String, dynamic>{
+                        'id': '11111111-2222-3333-4444-555555555555',
+                        'encryption': 'none',
+                      },
+                    ],
+                  },
+                ],
+              },
+              'streamSettings': <String, dynamic>{
+                'network': 'tcp',
+                'security': 'tls',
+                'tlsSettings': <String, dynamic>{
+                  'serverName': 'json-node.example.com',
+                },
+              },
+            },
+          ],
+        },
+        // Dummy placeholder host -> must be filtered out.
+        <String, dynamic>{
+          'remarks': 'Dummy-Zero',
+          'outbounds': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'protocol': 'trojan',
+              'settings': <String, dynamic>{
+                'servers': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'address': '0.0.0.0',
+                    'port': 443,
+                    'password': 'dummy-password',
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        // Unsupported protocol -> must be counted as rejected.
+        <String, dynamic>{
+          'remarks': 'WG-Unsupported',
+          'outbounds': <Map<String, dynamic>>[
+            <String, dynamic>{'protocol': 'wireguard'},
+          ],
+        },
+      ]);
+
+      final preview = harness.controller.inspectImportInput(xrayJson);
+      expect(preview.kind, ImportInputKind.jsonConfig);
+      expect(preview.profiles, hasLength(1));
+      expect(preview.profile?.name, 'JSON-VLESS');
+      expect(preview.rejectedCount, 1);
+
+      final firstImport = await harness.controller.importXrayJson(xrayJson);
+      expect(firstImport.importedCount, 1);
+      expect(firstImport.skippedDuplicates, 0);
+      expect(firstImport.rejectedCount, 1);
+      expect(harness.controller.profiles, hasLength(1));
+      expect(harness.controller.activeProfile?.server, 'json-node.example.com');
+
+      // Re-importing the exact same JSON must skip the existing vault profile.
+      final secondImport = await harness.controller.importXrayJson(xrayJson);
+      expect(secondImport.importedCount, 0);
+      expect(secondImport.skippedDuplicates, 1);
+      expect(harness.controller.profiles, hasLength(1));
+    });
   });
 
   group('ElarabyAppController - Device ID Consent & Fail-Closed Init', () {
@@ -602,6 +687,155 @@ void main() {
         expect(
           harness.controller.lastFetchError,
           SubscriptionFetchErrorCode.fetchFailed,
+        );
+      },
+    );
+  });
+
+  group('ElarabyAppController - Server Latency Testing', () {
+    test(
+      'testProfileLatency measures TCP profile and reports notApplicable for Hysteria2 without opening socket',
+      () async {
+        final dir = createTempDir();
+        var connectCalls = 0;
+        final tester = ServerLatencyTester(
+          connector: (String host, int port, Duration timeout) async {
+            connectCalls++;
+            await Future<void>.delayed(const Duration(milliseconds: 5));
+          },
+        );
+        final harness = buildHarness(dir: dir, latencyTester: tester);
+        await harness.controller.initialize();
+
+        final vless = await harness.controller.importSingleProfileUri(vlessUri);
+        final hy2 = await harness.controller.importSingleProfileUri(
+          hysteria2Uri,
+        );
+
+        expect(
+          harness.controller.latencyForProfile(vless.id).status,
+          ServerLatencyStatus.untested,
+        );
+
+        final vlessResult = await harness.controller.testProfileLatency(
+          vless.id,
+        );
+        expect(vlessResult.status, ServerLatencyStatus.reachable);
+        expect(vlessResult.latencyMs, isNotNull);
+        expect(vlessResult.latencyMs!, greaterThanOrEqualTo(1));
+        expect(harness.controller.latencyForProfile(vless.id), vlessResult);
+        expect(connectCalls, 1);
+
+        final hy2Result = await harness.controller.testProfileLatency(hy2.id);
+        expect(hy2Result.status, ServerLatencyStatus.notApplicable);
+        expect(hy2Result.latencyMs, isNull);
+        expect(harness.controller.latencyForProfile(hy2.id), hy2Result);
+        expect(connectCalls, 1);
+      },
+    );
+
+    test(
+      'testAllProfileLatencies probes all profiles and prunes stale entries on deleteProfile',
+      () async {
+        final dir = createTempDir();
+        final tester = ServerLatencyTester(
+          maxConcurrency: 2,
+          connector: (String host, int port, Duration timeout) async {
+            await Future<void>.delayed(const Duration(milliseconds: 5));
+            if (host == 'trojan.example.com') {
+              throw const SocketException('unreachable');
+            }
+          },
+        );
+        final harness = buildHarness(dir: dir, latencyTester: tester);
+        await harness.controller.initialize();
+
+        final vless = await harness.controller.importSingleProfileUri(vlessUri);
+        final trojan = await harness.controller.importSingleProfileUri(
+          trojanUri,
+        );
+        final hy2 = await harness.controller.importSingleProfileUri(
+          hysteria2Uri,
+        );
+
+        expect(harness.controller.isTestingLatencies, isFalse);
+
+        final runFuture = harness.controller.testAllProfileLatencies();
+        expect(harness.controller.isTestingLatencies, isTrue);
+        expect(
+          harness.controller.latencyForProfile(hy2.id).status,
+          ServerLatencyStatus.notApplicable,
+        );
+
+        await runFuture;
+
+        expect(harness.controller.isTestingLatencies, isFalse);
+        expect(
+          harness.controller.latencyForProfile(vless.id).status,
+          ServerLatencyStatus.reachable,
+        );
+        expect(
+          harness.controller.latencyForProfile(trojan.id).status,
+          ServerLatencyStatus.unreachable,
+        );
+        expect(
+          harness.controller.latencyForProfile(hy2.id).status,
+          ServerLatencyStatus.notApplicable,
+        );
+
+        await harness.controller.deleteProfile(trojan.id);
+        expect(harness.controller.latencies.containsKey(trojan.id), isFalse);
+        expect(
+          harness.controller.latencyForProfile(trojan.id).status,
+          ServerLatencyStatus.untested,
+        );
+      },
+    );
+
+    test(
+      'cancelLatencyTests stops in-flight batch test and resets testing entries to untested',
+      () async {
+        final dir = createTempDir();
+        final gate = Completer<void>();
+        final tester = ServerLatencyTester(
+          maxConcurrency: 1,
+          connector: (String host, int port, Duration timeout) async {
+            await gate.future;
+          },
+        );
+        final harness = buildHarness(dir: dir, latencyTester: tester);
+        await harness.controller.initialize();
+
+        final vless = await harness.controller.importSingleProfileUri(vlessUri);
+        final trojan = await harness.controller.importSingleProfileUri(
+          trojanUri,
+        );
+
+        final runFuture = harness.controller.testAllProfileLatencies();
+        expect(harness.controller.isTestingLatencies, isTrue);
+        expect(
+          harness.controller.latencyForProfile(vless.id).status,
+          ServerLatencyStatus.testing,
+        );
+
+        harness.controller.cancelLatencyTests();
+        expect(harness.controller.isTestingLatencies, isFalse);
+        expect(
+          harness.controller.latencyForProfile(vless.id).status,
+          ServerLatencyStatus.untested,
+        );
+        expect(
+          harness.controller.latencyForProfile(trojan.id).status,
+          ServerLatencyStatus.untested,
+        );
+
+        gate.complete();
+        await runFuture;
+
+        expect(harness.controller.isTestingLatencies, isFalse);
+        expect(
+          harness.controller.latencyForProfile(vless.id).status,
+          ServerLatencyStatus.untested,
         );
       },
     );

@@ -10,3 +10,4 @@ export 'trojan_parser.dart';
 export 'uri_parser.dart';
 export 'vless_parser.dart';
 export 'vmess_parser.dart';
+export 'xray_json_parser.dart';

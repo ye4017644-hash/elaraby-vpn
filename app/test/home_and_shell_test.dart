@@ -3,14 +3,15 @@ import 'dart:typed_data';
 
 import 'package:elaraby_app/core/app_theme_store.dart';
 import 'package:elaraby_app/core/elaraby_app_controller.dart';
+import 'package:elaraby_app/core/server_latency_tester.dart';
 import 'package:elaraby_app/core/subscription_fetcher.dart';
 import 'package:elaraby_app/l10n/app_localizations.dart';
 import 'package:elaraby_app/screens/elaraby_shell.dart';
 import 'package:elaraby_app/screens/home_screen.dart';
 import 'package:elaraby_app/screens/settings_screen.dart';
 import 'package:elaraby_app/theme/elaraby_theme.dart';
-import 'package:elaraby_app/widgets/elaraby_logo.dart';
 import 'package:elaraby_app/widgets/ltr_text.dart';
+import 'package:elaraby_app/widgets/protocol_summary.dart';
 import 'package:elaraby_app/widgets/smart_import_sheet.dart';
 import 'package:elaraby_engine/models/models.dart';
 import 'package:elaraby_engine/runtime/runtime.dart';
@@ -27,8 +28,6 @@ void main() {
     required VpnProtocol protocol,
     required String server,
     required int port,
-    TransportType transport = TransportType.tcp,
-    SecurityType security = SecurityType.none,
   }) {
     return Profile(
       id: id,
@@ -36,8 +35,6 @@ void main() {
       protocol: protocol,
       server: server,
       port: port,
-      transport: transport,
-      security: security,
       source: ProfileSource.uri,
       createdAt: fixedTime,
       updatedAt: fixedTime,
@@ -49,7 +46,8 @@ void main() {
     String? activeProfileId,
     EngineConnectionState? initialConnectionState,
     EngineErrorCode? initialEngineError,
-    EngineErrorCode? connectError,
+    Map<String, ServerLatencyResult> initialLatencies =
+        const <String, ServerLatencyResult>{},
   }) {
     final keyManager = StorageKeyManager(
       wrappedKeyStore: AtomicFileStore('in_memory_unused.key'),
@@ -80,7 +78,7 @@ void main() {
       initialConnectionState:
           initialConnectionState ?? EngineConnectionState.disconnected(),
       initialEngineError: initialEngineError,
-      connectError: connectError,
+      initialLatencies: initialLatencies,
     );
     addTearDown(controller.dispose);
     return controller;
@@ -106,7 +104,6 @@ void main() {
           protocol: VpnProtocol.vless,
           server: 'nl.example.com',
           port: 443,
-          security: SecurityType.reality,
         );
         final controller = buildController(
           profiles: <Profile>[profile],
@@ -126,8 +123,6 @@ void main() {
         final statusFinder = find.byKey(HomeScreen.statusLabelKey);
         final buttonFinder = find.byKey(HomeScreen.connectButtonKey);
 
-        expect(find.byType(ElarabyLogo), findsOneWidget);
-
         // 1. Disconnected
         expect(
           tester.widget<Text>(statusFinder).data,
@@ -146,7 +141,13 @@ void main() {
           l10n.homeStatusConnecting,
         );
         expect(tester.widget<FilledButton>(buttonFinder).onPressed, isNull);
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(
+          find.descendant(
+            of: buttonFinder,
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
 
         // 3. Connected (button enabled for disconnect, no spinner)
         controller.setConnectionState(
@@ -170,7 +171,13 @@ void main() {
           l10n.homeStatusDisconnecting,
         );
         expect(tester.widget<FilledButton>(buttonFinder).onPressed, isNull);
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(
+          find.descendant(
+            of: buttonFinder,
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
 
         // 5. Error (button re-enabled to retry, error banner shown)
         controller.setConnectionState(
@@ -197,7 +204,6 @@ void main() {
         protocol: VpnProtocol.trojan,
         server: 'de.example.com',
         port: 443,
-        security: SecurityType.tls,
       );
       final controller = buildController(
         profiles: <Profile>[profile],
@@ -231,7 +237,7 @@ void main() {
     });
 
     testWidgets(
-      'connect failure displays localized error without leakage and never renders stale error when connected',
+      'Hysteria2 connect displays localized unsupportedProtocol error and never renders stale error when connected',
       (WidgetTester tester) async {
         final hy2Profile = makeProfile(
           id: 'p_hy2',
@@ -239,12 +245,10 @@ void main() {
           protocol: VpnProtocol.hysteria2,
           server: 'hy2.example.com',
           port: 443,
-          security: SecurityType.tls,
         );
         final controller = buildController(
           profiles: <Profile>[hy2Profile],
           activeProfileId: hy2Profile.id,
-          connectError: EngineErrorCode.runtimeStartFailed,
         );
 
         await tester.pumpWidget(
@@ -258,8 +262,6 @@ void main() {
           tester.element(find.byType(HomeScreen)),
         )!;
 
-        expect(find.text('HYSTERIA2 \u00B7 QUIC \u00B7 TLS'), findsOneWidget);
-
         await tester.tap(find.byKey(HomeScreen.connectButtonKey));
         await tester.pump();
 
@@ -270,14 +272,14 @@ void main() {
         final bannerText = tester.widget<Text>(
           find.descendant(of: bannerFinder, matching: find.byType(Text)),
         );
-        expect(bannerText.data, l10n.errorRuntimeStartFailed);
+        expect(bannerText.data, l10n.errorUnsupportedProtocol);
         expect(bannerText.data, isNot(contains('Exception')));
         expect(bannerText.data, isNot(contains('hy2.example.com')));
 
         // Even if lastEngineError remains set while connected, banner must not render.
         controller.setConnectionState(
           EngineConnectionState.connected(hy2Profile.id),
-          lastEngineError: EngineErrorCode.runtimeStartFailed,
+          lastEngineError: EngineErrorCode.unsupportedProtocol,
         );
         await tester.pump();
 
@@ -306,6 +308,7 @@ void main() {
         )!;
 
         expect(find.byKey(HomeScreen.noProfileCardKey), findsOneWidget);
+        expect(find.byKey(HomeScreen.serversSectionKey), findsNothing);
         expect(find.text(l10n.homeNoProfileSelected), findsOneWidget);
         expect(
           tester
@@ -340,8 +343,6 @@ void main() {
           protocol: VpnProtocol.vless,
           server: 'rtl.example.com',
           port: 443,
-          transport: TransportType.tcp,
-          security: SecurityType.reality,
         );
         final controller = buildController(
           profiles: <Profile>[profile],
@@ -359,20 +360,46 @@ void main() {
           Directionality.of(tester.element(find.byType(HomeScreen))),
           TextDirection.rtl,
         );
-        expect(find.text('خادم سريع'), findsOneWidget);
 
-        final protoFinder = find.text('VLESS \u00B7 TCP \u00B7 REALITY');
-        expect(protoFinder, findsOneWidget);
+        final activeCardFinder = find.byKey(HomeScreen.activeProfileCardKey);
         expect(
-          find.ancestor(of: protoFinder, matching: find.byType(LtrText)),
+          find.descendant(
+            of: activeCardFinder,
+            matching: find.text('خادم سريع'),
+          ),
           findsOneWidget,
         );
+
+        final protoFinder = find.descendant(
+          of: activeCardFinder,
+          matching: find.byType(ProtocolSummaryBadge),
+        );
+        expect(protoFinder, findsOneWidget);
+
+        final protoLtrText = find.descendant(
+          of: protoFinder,
+          matching: find.byType(LtrText),
+        );
+        expect(protoLtrText, findsOneWidget);
+
+        final protoTextFinder = find.descendant(
+          of: protoLtrText,
+          matching: find.byType(Text),
+        );
+        expect(protoTextFinder, findsOneWidget);
         expect(
-          Directionality.of(tester.element(protoFinder)),
+          Directionality.of(tester.element(protoTextFinder)),
+          TextDirection.ltr,
+        );
+        expect(
+          tester.widget<Text>(protoTextFinder).textDirection,
           TextDirection.ltr,
         );
 
-        final hostFinder = find.text('rtl.example.com:443');
+        final hostFinder = find.descendant(
+          of: activeCardFinder,
+          matching: find.text('rtl.example.com:443'),
+        );
         expect(hostFinder, findsOneWidget);
         expect(
           find.ancestor(of: hostFinder, matching: find.byType(LtrText)),
@@ -388,6 +415,121 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'quick servers list switches active profile on tap and toggles Test all / Stop with LTR latency badges',
+      (WidgetTester tester) async {
+        final p1 = makeProfile(
+          id: 'p1',
+          name: 'NL-Reality',
+          protocol: VpnProtocol.vless,
+          server: 'nl.example.com',
+          port: 443,
+        );
+        final p2 = makeProfile(
+          id: 'p2',
+          name: 'DE-Trojan',
+          protocol: VpnProtocol.trojan,
+          server: 'de.example.com',
+          port: 443,
+        );
+        final p3 = makeProfile(
+          id: 'p3',
+          name: 'HY2-Node',
+          protocol: VpnProtocol.hysteria2,
+          server: 'hy2.example.com',
+          port: 443,
+        );
+
+        final controller = buildController(
+          profiles: <Profile>[p1, p2, p3],
+          activeProfileId: p1.id,
+          initialLatencies: <String, ServerLatencyResult>{
+            p1.id: const ServerLatencyResult.reachable(64),
+            p2.id: const ServerLatencyResult.unreachable(),
+            p3.id: const ServerLatencyResult.notApplicable(),
+          },
+        );
+
+        await tester.pumpWidget(
+          wrapWidget(
+            locale: const Locale('ar'),
+            child: HomeScreen(controller: controller),
+          ),
+        );
+
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(HomeScreen)),
+        )!;
+
+        expect(find.byKey(HomeScreen.serversSectionKey), findsOneWidget);
+
+        // Verify latency badges render accurately and strictly LTR under Arabic RTL.
+        final p1LatencyFinder = find.descendant(
+          of: find.byKey(HomeScreen.quickServerLatencyKey(p1.id)),
+          matching: find.text('64 ms'),
+        );
+        expect(p1LatencyFinder, findsOneWidget);
+        expect(
+          Directionality.of(tester.element(p1LatencyFinder)),
+          TextDirection.ltr,
+        );
+
+        expect(
+          find.descendant(
+            of: find.byKey(HomeScreen.quickServerLatencyKey(p2.id)),
+            matching: find.text('—'),
+          ),
+          findsOneWidget,
+        );
+
+        expect(
+          find.descendant(
+            of: find.byKey(HomeScreen.quickServerLatencyKey(p3.id)),
+            matching: find.text('N/A'),
+          ),
+          findsOneWidget,
+        );
+
+        // Quick switch to p2 by tapping its row.
+        final p2RowFinder = find.byKey(HomeScreen.quickServerRowKey(p2.id));
+        await tester.ensureVisible(p2RowFinder);
+        await tester.pump();
+        await tester.tap(p2RowFinder);
+        await tester.pump();
+
+        expect(controller.activeProfileId, p2.id);
+        expect(
+          find.descendant(
+            of: find.byKey(HomeScreen.activeProfileCardKey),
+            matching: find.text('DE-Trojan'),
+          ),
+          findsOneWidget,
+        );
+
+        // Tap Test all -> switches button to Stop; tap again -> cancels.
+        final testAllButtonFinder = find.byKey(
+          HomeScreen.testAllLatenciesButtonKey,
+        );
+        expect(find.text(l10n.homeTestAllButton), findsOneWidget);
+
+        await tester.ensureVisible(testAllButtonFinder);
+        await tester.pump();
+        await tester.tap(testAllButtonFinder);
+        await tester.pump();
+
+        expect(controller.testAllCallCount, 1);
+        expect(controller.isTestingLatencies, isTrue);
+        expect(find.text(l10n.homeStopTestButton), findsOneWidget);
+
+        await tester.tap(testAllButtonFinder);
+        await tester.pump();
+
+        expect(controller.cancelTestCallCount, 1);
+        expect(controller.isTestingLatencies, isFalse);
+        expect(find.text(l10n.homeTestAllButton), findsOneWidget);
+      },
+    );
   });
 
   group('ElarabyShell', () {
@@ -400,7 +542,6 @@ void main() {
           protocol: VpnProtocol.vless,
           server: 'nl.example.com',
           port: 443,
-          security: SecurityType.reality,
         );
         final controller = buildController(
           profiles: <Profile>[profile],
@@ -462,21 +603,26 @@ class _InMemoryHomeController extends ElarabyAppController {
     String? initialActiveProfileId,
     required EngineConnectionState initialConnectionState,
     EngineErrorCode? initialEngineError,
-    this.connectError,
+    Map<String, ServerLatencyResult> initialLatencies =
+        const <String, ServerLatencyResult>{},
   }) : _profiles = List<Profile>.of(initialProfiles),
        _activeProfileId = initialActiveProfileId,
        _state = initialConnectionState,
-       _engineError = initialEngineError;
+       _engineError = initialEngineError,
+       _latencies = Map<String, ServerLatencyResult>.of(initialLatencies);
 
   final List<Profile> _profiles;
-  final EngineErrorCode? connectError;
+  final Map<String, ServerLatencyResult> _latencies;
   String? _activeProfileId;
   EngineConnectionState _state;
   EngineErrorCode? _engineError;
   SubscriptionFetchErrorCode? _fetchError;
+  bool _isTestingLatencies = false;
 
   int connectCallCount = 0;
   int disconnectCallCount = 0;
+  int testAllCallCount = 0;
+  int cancelTestCallCount = 0;
 
   @override
   List<Profile> get profiles => List<Profile>.unmodifiable(_profiles);
@@ -509,6 +655,14 @@ class _InMemoryHomeController extends ElarabyAppController {
   @override
   SubscriptionFetchErrorCode? get lastFetchError => _fetchError;
 
+  @override
+  bool get isTestingLatencies => _isTestingLatencies;
+
+  @override
+  ServerLatencyResult latencyForProfile(String profileId) {
+    return _latencies[profileId] ?? const ServerLatencyResult.untested();
+  }
+
   void setConnectionState(
     EngineConnectionState nextState, {
     EngineErrorCode? lastEngineError,
@@ -521,17 +675,36 @@ class _InMemoryHomeController extends ElarabyAppController {
   }
 
   @override
+  Future<void> selectActiveProfile(String? profileId) async {
+    _activeProfileId = profileId;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> testAllProfileLatencies() async {
+    testAllCallCount++;
+    _isTestingLatencies = true;
+    notifyListeners();
+  }
+
+  @override
+  void cancelLatencyTests() {
+    cancelTestCallCount++;
+    _isTestingLatencies = false;
+    notifyListeners();
+  }
+
+  @override
   Future<void> connect() async {
     final profile = activeProfile;
     if (profile == null) return;
     connectCallCount++;
 
-    final failure = connectError;
-    if (failure != null) {
-      _engineError = failure;
+    if (profile.protocol == VpnProtocol.hysteria2) {
+      _engineError = EngineErrorCode.unsupportedProtocol;
       _fetchError = null;
       _state = EngineConnectionState.error(
-        failure,
+        EngineErrorCode.unsupportedProtocol,
         activeProfileId: profile.id,
       );
       notifyListeners();

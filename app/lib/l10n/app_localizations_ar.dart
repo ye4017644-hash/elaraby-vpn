@@ -372,4 +372,13 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get errorSubscriptionFetchFailed => 'تعذّر تنزيل الاشتراك.';
+
+  @override
+  String get homeServersSectionTitle => 'الخوادم';
+
+  @override
+  String get homeTestAllButton => 'اختبار الكل';
+
+  @override
+  String get homeStopTestButton => 'إيقاف';
 }

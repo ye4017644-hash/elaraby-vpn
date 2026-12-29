@@ -149,5 +149,8 @@
   "errorRuntimeStopFailed": "Could not stop the VPN tunnel cleanly.",
   "errorUnknown": "An unexpected error occurred.",
   "errorSubscriptionInvalidUrl": "Subscription links must use HTTPS.",
-  "errorSubscriptionFetchFailed": "Could not download the subscription."
+  "errorSubscriptionFetchFailed": "Could not download the subscription.",
+  "homeServersSectionTitle": "Servers",
+  "homeTestAllButton": "Test all",
+  "homeStopTestButton": "Stop"
 }

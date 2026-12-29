@@ -149,5 +149,8 @@
   "errorRuntimeStopFailed": "تعذّر إيقاف نفق VPN بشكل سليم.",
   "errorUnknown": "حدث خطأ غير متوقع.",
   "errorSubscriptionInvalidUrl": "يجب أن تستخدم روابط الاشتراكات بروتوكول HTTPS.",
-  "errorSubscriptionFetchFailed": "تعذّر تنزيل الاشتراك."
+  "errorSubscriptionFetchFailed": "تعذّر تنزيل الاشتراك.",
+  "homeServersSectionTitle": "الخوادم",
+  "homeTestAllButton": "اختبار الكل",
+  "homeStopTestButton": "إيقاف"
 }

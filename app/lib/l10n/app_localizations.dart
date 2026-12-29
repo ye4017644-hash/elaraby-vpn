@@ -714,6 +714,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not download the subscription.'**
   String get errorSubscriptionFetchFailed;
+
+  /// No description provided for @homeServersSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Servers'**
+  String get homeServersSectionTitle;
+
+  /// No description provided for @homeTestAllButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Test all'**
+  String get homeTestAllButton;
+
+  /// No description provided for @homeStopTestButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get homeStopTestButton;
 }
 
 class _AppLocalizationsDelegate

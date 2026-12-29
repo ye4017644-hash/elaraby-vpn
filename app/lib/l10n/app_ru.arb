@@ -149,5 +149,8 @@
   "errorRuntimeStopFailed": "Не удалось корректно остановить VPN-туннель.",
   "errorUnknown": "Произошла непредвиденная ошибка.",
   "errorSubscriptionInvalidUrl": "Ссылки подписок должны использовать HTTPS.",
-  "errorSubscriptionFetchFailed": "Не удалось загрузить подписку."
+  "errorSubscriptionFetchFailed": "Не удалось загрузить подписку.",
+  "homeServersSectionTitle": "Серверы",
+  "homeTestAllButton": "Проверить все",
+  "homeStopTestButton": "Стоп"
 }

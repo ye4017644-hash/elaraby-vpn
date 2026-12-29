@@ -388,4 +388,13 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get errorSubscriptionFetchFailed => 'Не удалось загрузить подписку.';
+
+  @override
+  String get homeServersSectionTitle => 'Серверы';
+
+  @override
+  String get homeTestAllButton => 'Проверить все';
+
+  @override
+  String get homeStopTestButton => 'Стоп';
 }

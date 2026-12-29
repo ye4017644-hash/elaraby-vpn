@@ -6,19 +6,27 @@ import 'parser_limits.dart';
 import 'profile_id_generator.dart';
 import 'subscription_parse_result.dart';
 import 'uri_parser.dart';
+import 'xray_json_parser.dart';
 
 class SubscriptionParser {
   SubscriptionParser({
     UriParser? uriParser,
+    XrayJsonParser? xrayJsonParser,
     ProfileIdGenerator? idGenerator,
     EngineClock? clock,
-  }) : _uriParser = uriParser ??
+  })  : _uriParser = uriParser ??
             UriParser(
+              idGenerator: idGenerator,
+              clock: clock,
+            ),
+        _xrayJsonParser = xrayJsonParser ??
+            XrayJsonParser(
               idGenerator: idGenerator,
               clock: clock,
             );
 
   final UriParser _uriParser;
+  final XrayJsonParser _xrayJsonParser;
 
   SubscriptionParseResult parse(
     String rawContent, {
@@ -46,6 +54,22 @@ class SubscriptionParser {
       throw const EngineException(
         EngineErrorCode.inputTooLarge,
         field: 'subscription',
+      );
+    }
+
+    final resolvedTrimmed = resolvedText.trim();
+    if (resolvedTrimmed.isEmpty) {
+      throw const EngineException(
+        EngineErrorCode.emptySubscription,
+        field: 'subscription',
+      );
+    }
+
+    if (XrayJsonParser.looksLikeJson(resolvedTrimmed)) {
+      return _xrayJsonParser.parse(
+        resolvedTrimmed,
+        source: ProfileSource.subscription,
+        subscriptionId: subscriptionId,
       );
     }
 
@@ -120,7 +144,9 @@ class SubscriptionParser {
 
   /// Decodes Base64 subscription payloads when applicable; otherwise returns plain text.
   String _resolvePayloadText(String trimmed) {
-    if (trimmed.contains('://') || trimmed.startsWith('#')) {
+    if (trimmed.contains('://') ||
+        trimmed.startsWith('#') ||
+        XrayJsonParser.looksLikeJson(trimmed)) {
       return trimmed;
     }
 
@@ -141,7 +167,8 @@ class SubscriptionParser {
       if (codeUnit < 0x20 &&
           codeUnit != 0x09 && // \t
           codeUnit != 0x0A && // \n
-          codeUnit != 0x0D) { // \r
+          codeUnit != 0x0D) {
+        // \r
         return true;
       }
     }

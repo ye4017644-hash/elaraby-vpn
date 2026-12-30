@@ -30,7 +30,10 @@ void registerThirdPartyLicenses() {
       LicenseEntryWithLineBreaks(
         <String>['Xray-core'],
         'Mozilla Public License Version 2.0 (MPL-2.0)\n\n'
-        'ELARABY VPN uses Xray-core as its underlying VPN protocol engine.\n'
+        'ELARABY VPN uses Xray-core (v26.11.9) as its underlying VPN protocol '
+        'engine on Android (via libXray) and Windows (official Xray-core '
+        'binary).\n'
+        'Source: https://github.com/XTLS/Xray-core\n'
         'Distributed under the terms of the Mozilla Public License 2.0.',
       ),
     ]);

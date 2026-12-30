@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:elaraby_engine/models/models.dart';
@@ -15,6 +16,9 @@ import 'app_device_id_store.dart';
 import 'app_theme_store.dart';
 import 'server_latency_tester.dart';
 import 'subscription_fetcher.dart';
+import 'windows_dpapi_key_wrapper.dart';
+import 'windows_storage_paths.dart';
+import 'windows_vpn_runtime.dart';
 
 enum ImportInputKind { profile, jsonConfig, subscription, unrecognized }
 
@@ -179,18 +183,26 @@ class ElarabyAppController extends ChangeNotifier {
   EngineErrorCode? _lastEngineError;
   SubscriptionFetchErrorCode? _lastFetchError;
 
-  /// Creates an [ElarabyAppController] wired to Android private storage,
-  /// Android Keystore key wrapping, encrypted device ID storage, and the
-  /// native Xray Android runtime.
+  /// Creates an [ElarabyAppController] wired to the current platform's private
+  /// storage, OS key wrapping (Android Keystore or Windows DPAPI), encrypted
+  /// device ID storage, and real Xray runtime.
   static Future<ElarabyAppController> createDefault({
     AndroidStoragePathResolver pathResolver =
         const AndroidStoragePathResolver(),
+    WindowsStoragePathResolver windowsPathResolver =
+        const WindowsStoragePathResolver(),
     SubscriptionFetcher subscriptionFetcher = const SubscriptionFetcher(),
   }) async {
-    final paths = await pathResolver.resolve();
+    final isWindows = Platform.isWindows;
+    final paths = isWindows
+        ? await windowsPathResolver.resolve()
+        : await pathResolver.resolve();
+    final StorageKeyWrapper keyWrapper = isWindows
+        ? WindowsDpapiKeyWrapper()
+        : AndroidKeystoreKeyWrapper();
     final keyManager = StorageKeyManager(
       wrappedKeyStore: AtomicFileStore(paths.wrappedKeyFilePath),
-      keyWrapper: AndroidKeystoreKeyWrapper(),
+      keyWrapper: keyWrapper,
     );
     final vaultStore = AtomicFileStore(paths.vaultFilePath);
     final vaultRepository = EncryptedVaultRepository(
@@ -208,6 +220,25 @@ class ElarabyAppController extends ChangeNotifier {
     final themeStore = AppThemeStore(
       store: AtomicFileStore(paths.themeFilePath),
     );
+
+    if (isWindows) {
+      const proxyOptions = WindowsXrayProxyOptions();
+      final runtime = WindowsVpnRuntime(proxyOptions: proxyOptions);
+      final connectionController = ConnectionController(
+        runtime: runtime,
+        configBuilder: const WindowsXrayConfigBuilder(options: proxyOptions),
+      );
+      return ElarabyAppController(
+        vaultRepository: vaultRepository,
+        deviceIdStore: deviceIdStore,
+        localeStore: localeStore,
+        themeStore: themeStore,
+        connectionController: connectionController,
+        subscriptionFetcher: subscriptionFetcher,
+        deviceMetadataLoader: _loadWindowsDeviceMetadata,
+      );
+    }
+
     final runtime = AndroidVpnRuntime();
     final connectionController = ConnectionController(
       runtime: runtime,
@@ -223,6 +254,15 @@ class ElarabyAppController extends ChangeNotifier {
       subscriptionFetcher: subscriptionFetcher,
       deviceMetadataLoader: _loadAndroidDeviceMetadata,
       notificationPermissionRequester: runtime.requestNotificationPermission,
+    );
+  }
+
+  static Future<SubscriptionDeviceMetadata?>
+  _loadWindowsDeviceMetadata() async {
+    return SubscriptionDeviceMetadata(
+      deviceOs: 'Windows',
+      osVersion: Platform.operatingSystemVersion.trim(),
+      deviceModel: 'PC',
     );
   }
 

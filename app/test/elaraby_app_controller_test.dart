@@ -623,7 +623,7 @@ void main() {
     });
 
     test(
-      'switching or deleting active profile while connected stops tunnel first',
+      'switching active profile while connected reconnects automatically and deleting stops tunnel first',
       () async {
         final dir = createTempDir();
         final harness = buildHarness(dir: dir);
@@ -639,20 +639,24 @@ void main() {
           EngineConnectionStatus.connected,
         );
 
-        // Switch to p2 -> disconnects first.
+        // Switch to p2 while connected -> disconnects p1 and auto-reconnects p2.
         await harness.controller.selectActiveProfile(p2.id);
         expect(harness.runtime.stopCallCount, 1);
+        expect(harness.runtime.startCallCount, 2);
         expect(harness.controller.activeProfileId, p2.id);
+        expect(
+          harness.controller.connectionState.status,
+          EngineConnectionStatus.connected,
+        );
+        expect(harness.controller.connectionState.activeProfileId, p2.id);
+
+        // Delete active connected p2 -> disconnects first and removes p2.
+        await harness.controller.deleteProfile(p2.id);
+        expect(harness.runtime.stopCallCount, 2);
         expect(
           harness.controller.connectionState.status,
           EngineConnectionStatus.disconnected,
         );
-
-        // Connect p2 then delete p2 -> disconnects first and removes p2.
-        await harness.controller.connect();
-        expect(harness.runtime.startCallCount, 2);
-        await harness.controller.deleteProfile(p2.id);
-        expect(harness.runtime.stopCallCount, 2);
         expect(harness.controller.profiles.map((p) => p.id), <String>[p1.id]);
         expect(harness.controller.activeProfileId, isNull);
       },

@@ -15,6 +15,7 @@ import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import com.elaraby.vpn.MainActivity
 import com.elaraby.vpn.R
 import libXray.DialerController
@@ -26,20 +27,13 @@ import java.net.URI
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-/**
- * Foreground Android VpnService hosting Xray-core via libXray v26.11.9 (`LibXray.invoke`).
- *
- * Security invariants:
- * - Zero Logcat output and zero raw exception/libXray error text emission.
- * - Static privacy-safe foreground notification (no server IP, domain, or profile name).
- * - Config JSON stays strictly in memory (never passed via Intent extras or written to disk).
- * - Emits STATUS_CONNECTED only after `runXray` explicitly succeeds and `getXrayState`
- *   confirms `running == true`.
- */
 class ElarabyVpnService : VpnService() {
 
     private val workerExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val serviceLock = Any()
+
+    @Volatile
+    private var latestStartId: Int = -1
 
     private var tunInterface: ParcelFileDescriptor? = null
     private var activeProfileId: String? = null
@@ -56,12 +50,14 @@ class ElarabyVpnService : VpnService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
         when (intent?.action) {
             ACTION_STOP -> {
                 VpnStateStore.clearPendingStart()
                 workerExecutor.execute {
+                    if (latestStartId != startId) return@execute
                     stopTunnelLocked(emitDisconnected = true)
-                    stopForegroundAndSelf()
+                    stopForegroundAndSelf(expectedStartId = startId)
                 }
                 return START_NOT_STICKY
             }
@@ -74,7 +70,7 @@ class ElarabyVpnService : VpnService() {
                         status = VpnStateStore.STATUS_ERROR,
                         errorCode = VpnStateStore.ERROR_INVALID_CONFIG,
                     )
-                    stopForegroundAndSelf()
+                    stopForegroundAndSelf(expectedStartId = startId)
                     return START_NOT_STICKY
                 }
 
@@ -118,6 +114,7 @@ class ElarabyVpnService : VpnService() {
                 status = VpnStateStore.STATUS_CONNECTING,
                 activeProfileId = pending.profileId,
             )
+            updateForegroundNotification(connectedAtEpochMs = null)
 
             val configRoot = try {
                 JSONObject(pending.configJson)
@@ -178,10 +175,15 @@ class ElarabyVpnService : VpnService() {
                     return
                 }
 
+                val connectedAtEpochMs = System.currentTimeMillis()
+                val connectedAtElapsedMs = SystemClock.elapsedRealtime()
                 VpnStateStore.update(
                     status = VpnStateStore.STATUS_CONNECTED,
                     activeProfileId = pending.profileId,
+                    connectedAtEpochMs = connectedAtEpochMs,
+                    connectedAtElapsedMs = connectedAtElapsedMs,
                 )
+                updateForegroundNotification(connectedAtEpochMs = connectedAtEpochMs)
             } catch (_: Exception) {
                 handleStartFailureLocked(
                     profileId = pending.profileId,
@@ -208,9 +210,6 @@ class ElarabyVpnService : VpnService() {
         }
     }
 
-    /**
-     * Idempotent teardown order: stopXray -> resetDNS -> close TUN -> state update.
-     */
     private fun stopTunnelInternal(emitDisconnected: Boolean) {
         val currentProfile = activeProfileId
         val hasActiveResources = xrayStarted || dnsConfigured || tunInterface != null
@@ -385,7 +384,7 @@ class ElarabyVpnService : VpnService() {
 
     private fun promoteToForeground() {
         ensureNotificationChannel()
-        val notification = buildForegroundNotification()
+        val notification = buildForegroundNotification(connectedAtEpochMs = null)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 NOTIFICATION_ID,
@@ -397,7 +396,20 @@ class ElarabyVpnService : VpnService() {
         }
     }
 
-    private fun stopForegroundAndSelf() {
+    private fun updateForegroundNotification(connectedAtEpochMs: Long?) {
+        runCatching {
+            val manager = getSystemService(NotificationManager::class.java) ?: return
+            manager.notify(
+                NOTIFICATION_ID,
+                buildForegroundNotification(connectedAtEpochMs = connectedAtEpochMs),
+            )
+        }
+    }
+
+    private fun stopForegroundAndSelf(expectedStartId: Int? = null) {
+        if (expectedStartId != null && latestStartId != expectedStartId) {
+            return
+        }
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -406,7 +418,11 @@ class ElarabyVpnService : VpnService() {
                 stopForeground(true)
             }
         }
-        stopSelf()
+        if (expectedStartId != null) {
+            stopSelf(expectedStartId)
+        } else {
+            stopSelf()
+        }
     }
 
     private fun ensureNotificationChannel() {
@@ -441,7 +457,7 @@ class ElarabyVpnService : VpnService() {
         }
     }
 
-    private fun buildForegroundNotification(): Notification {
+    private fun buildForegroundNotification(connectedAtEpochMs: Long?): Notification {
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -481,16 +497,34 @@ class ElarabyVpnService : VpnService() {
             builder.addAction(0, NOTIFICATION_ACTION_DISCONNECT, stopPendingIntent)
         }
 
-        return builder
+        builder
             .setSmallIcon(R.drawable.ic_stat_elaraby_vpn)
             .setLargeIcon(createNotificationLargeIcon())
             .setContentTitle("ELARABY VPN")
-            .setContentText("VPN service active")
+            .setContentText(
+                if (connectedAtEpochMs != null) {
+                    NOTIFICATION_TEXT_ACTIVE
+                } else {
+                    NOTIFICATION_TEXT_CONNECTING
+                },
+            )
             .setCategory(Notification.CATEGORY_SERVICE)
             .setContentIntent(contentPendingIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .build()
+
+        if (connectedAtEpochMs != null) {
+            builder
+                .setShowWhen(true)
+                .setUsesChronometer(true)
+                .setWhen(connectedAtEpochMs)
+        } else {
+            builder
+                .setShowWhen(false)
+                .setUsesChronometer(false)
+        }
+
+        return builder.build()
     }
 
     private fun createNotificationLargeIcon(): Bitmap {
@@ -505,6 +539,7 @@ class ElarabyVpnService : VpnService() {
         foreground?.draw(canvas)
         return bitmap
     }
+
     companion object {
         const val ACTION_START = "com.elaraby.vpn.action.START"
         const val ACTION_STOP = "com.elaraby.vpn.action.STOP"
@@ -512,6 +547,8 @@ class ElarabyVpnService : VpnService() {
         private const val LEGACY_NOTIFICATION_CHANNEL_ID = "elaraby_vpn_status"
         private const val NOTIFICATION_CHANNEL_ID = "elaraby_vpn_status_v2"
         private const val NOTIFICATION_CHANNEL_NAME = "VPN Status"
+        private const val NOTIFICATION_TEXT_ACTIVE = "VPN service active"
+        private const val NOTIFICATION_TEXT_CONNECTING = "Connecting..."
         private const val NOTIFICATION_ACTION_DISCONNECT = "Disconnect"
         private const val NOTIFICATION_ID = 1001
         private const val NOTIFICATION_CONTENT_REQUEST_CODE = 1002
@@ -533,5 +570,3 @@ class ElarabyVpnService : VpnService() {
         private const val DEFAULT_BOOTSTRAP_DNS_ENDPOINT = "1.1.1.1:53"
     }
 }
-
-

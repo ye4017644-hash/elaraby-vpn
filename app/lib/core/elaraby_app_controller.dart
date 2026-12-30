@@ -728,10 +728,16 @@ class ElarabyAppController extends ChangeNotifier {
     );
   }
 
-  /// Selects the active profile. Disconnects first if a tunnel is active for
-  /// a different profile.
+  /// Selects the active profile. If the tunnel is currently connected or
+  /// connecting for another profile, disconnects and automatically reconnects
+  /// using the newly selected profile.
   Future<void> selectActiveProfile(String? profileId) async {
     if (profileId == _vault.activeProfileId) return;
+
+    final shouldReconnect =
+        profileId != null &&
+        (_connectionState.status == EngineConnectionStatus.connected ||
+            _connectionState.status == EngineConnectionStatus.connecting);
 
     _clearErrorsInternal();
     _setBusy(true);
@@ -747,6 +753,10 @@ class ElarabyAppController extends ChangeNotifier {
       rethrow;
     } finally {
       _setBusy(false);
+    }
+
+    if (shouldReconnect && !_disposed && _vault.activeProfileId == profileId) {
+      await connect();
     }
   }
 

@@ -4,7 +4,7 @@ import 'package:elaraby_engine/models/models.dart';
 import 'package:elaraby_engine/runtime/runtime.dart';
 import 'package:flutter/services.dart';
 
-/// Dart bridge to the native Android VpnService + libbox runtime.
+/// Dart bridge to the native Android VpnService + Xray runtime.
 ///
 /// Emits ONLY real states reported by native `VpnStateStore` over [EventChannel]
 /// or [syncState]; never fabricates `connected` states or logs sensitive data.
@@ -12,9 +12,9 @@ class AndroidVpnRuntime implements VpnRuntime {
   AndroidVpnRuntime({
     MethodChannel? methodChannel,
     EventChannel? stateEventChannel,
-  })  : _methodChannel = methodChannel ?? const MethodChannel(methodChannelName),
-        _stateEventChannel =
-            stateEventChannel ?? const EventChannel(stateEventChannelName) {
+  }) : _methodChannel = methodChannel ?? const MethodChannel(methodChannelName),
+       _stateEventChannel =
+           stateEventChannel ?? const EventChannel(stateEventChannelName) {
     _stateController = StreamController<EngineConnectionState>.broadcast(
       onListen: _ensureEventSubscription,
     );
@@ -126,13 +126,10 @@ class AndroidVpnRuntime implements VpnRuntime {
     _ensureEventSubscription();
 
     try {
-      await _methodChannel.invokeMethod<void>(
-        methodStart,
-        <String, String>{
-          argProfileId: normalizedProfileId,
-          argConfigJson: normalizedConfigJson,
-        },
-      );
+      await _methodChannel.invokeMethod<void>(methodStart, <String, String>{
+        argProfileId: normalizedProfileId,
+        argConfigJson: normalizedConfigJson,
+      });
     } on PlatformException catch (e) {
       throw _mapStartError(e.code);
     } on MissingPluginException {
@@ -258,8 +255,8 @@ class AndroidVpnRuntime implements VpnRuntime {
     final rawProfileId = raw['activeProfileId'];
     final activeProfileId =
         rawProfileId is String && rawProfileId.trim().isNotEmpty
-            ? rawProfileId.trim()
-            : null;
+        ? rawProfileId.trim()
+        : null;
 
     final rawUpdatedAt = raw['updatedAtEpochMs'];
     final updatedAt = rawUpdatedAt is int && rawUpdatedAt > 0
@@ -278,10 +275,37 @@ class AndroidVpnRuntime implements VpnRuntime {
       );
     }
 
+    DateTime? connectedAt;
+    if (status == EngineConnectionStatus.connected) {
+      final rawDurationMs = raw['connectedDurationMs'];
+      final rawConnectedAt = raw['connectedAtEpochMs'];
+      if (rawDurationMs is int && rawDurationMs >= 0) {
+        final computed = DateTime.now().toUtc().subtract(
+          Duration(milliseconds: rawDurationMs),
+        );
+        final existing = _currentState;
+        if (existing.status == EngineConnectionStatus.connected &&
+            existing.activeProfileId == activeProfileId &&
+            existing.connectedAt != null &&
+            existing.connectedAt!.difference(computed).abs() <
+                const Duration(seconds: 2)) {
+          connectedAt = existing.connectedAt;
+        } else {
+          connectedAt = computed;
+        }
+      } else if (rawConnectedAt is int && rawConnectedAt > 0) {
+        connectedAt = DateTime.fromMillisecondsSinceEpoch(
+          rawConnectedAt,
+          isUtc: true,
+        );
+      }
+    }
+
     return EngineConnectionState(
       status: status,
       activeProfileId: activeProfileId,
       updatedAt: updatedAt,
+      connectedAt: connectedAt,
     );
   }
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:elaraby_engine/models/models.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,9 +14,9 @@ import '../widgets/protocol_summary.dart';
 import '../widgets/smart_import_sheet.dart';
 
 /// Primary VPN home screen reflecting real [EngineConnectionState] from
-/// [ElarabyAppController], with active profile display, subscription usage,
-/// quick server switching, real TCP latency badges, and standardized
-/// zero-leakage error reporting.
+/// [ElarabyAppController], with active profile display, real connection
+/// duration, subscription usage, quick server switching, real TCP latency
+/// badges, and standardized zero-leakage error reporting.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -25,6 +26,7 @@ class HomeScreen extends StatefulWidget {
   });
 
   static const Key statusLabelKey = Key('home_status_label');
+  static const Key connectionDurationKey = Key('home_connection_duration');
   static const Key connectButtonKey = Key('home_connect_button');
   static const Key errorBannerKey = Key('home_error_banner');
   static const Key activeProfileCardKey = Key('home_active_profile_card');
@@ -57,6 +59,61 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isRefreshingSubscriptions = false;
   EngineConnectionStatus? _lastObservedStatus;
   EngineErrorCode? _lastObservedEngineError;
+  Timer? _durationTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_syncDurationTimer);
+    _syncDurationTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant HomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_syncDurationTimer);
+      widget.controller.addListener(_syncDurationTimer);
+      _syncDurationTimer();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_syncDurationTimer);
+    _durationTimer?.cancel();
+    _durationTimer = null;
+    super.dispose();
+  }
+
+  void _syncDurationTimer() {
+    final state = widget.controller.connectionState;
+    final shouldTick =
+        state.status == EngineConnectionStatus.connected &&
+        state.connectedAt != null;
+
+    if (shouldTick) {
+      _durationTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) {
+          setState(() {});
+        }
+      });
+    } else {
+      _durationTimer?.cancel();
+      _durationTimer = null;
+    }
+  }
+
+  String _formatConnectionDuration(DateTime connectedAt) {
+    final elapsed = DateTime.now().toUtc().difference(connectedAt);
+    final totalSeconds = elapsed.isNegative ? 0 : elapsed.inSeconds;
+    final hours = totalSeconds ~/ 3600;
+    final minutes = (totalSeconds % 3600) ~/ 60;
+    final seconds = totalSeconds % 60;
+    return '${hours.toString().padLeft(2, '0')}:'
+        '${minutes.toString().padLeft(2, '0')}:'
+        '${seconds.toString().padLeft(2, '0')}';
+  }
 
   void _syncDismissalState(ElarabyAppController controller) {
     final status = controller.connectionState.status;
@@ -243,6 +300,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
         final connectionState = widget.controller.connectionState;
         final status = connectionState.status;
+        final connectedAt = connectionState.connectedAt;
         final activeProfile = widget.controller.activeProfile;
         final profiles = widget.controller.profiles;
         final errorMessage = _resolveErrorMessage(l10n, widget.controller);
@@ -368,6 +426,22 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                   ),
+                  if (isConnected && connectedAt != null) ...<Widget>[
+                    const SizedBox(height: 8),
+                    Center(
+                      child: LtrText(
+                        _formatConnectionDuration(connectedAt),
+                        key: HomeScreen.connectionDurationKey,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: connectedAccent,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const <FontFeature>[
+                            FontFeature.tabularFigures(),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 28),
                   Center(
                     child: Listener(
@@ -957,4 +1031,4 @@ class _HomeErrorBanner extends StatelessWidget {
       ),
     );
   }
-}
+} 

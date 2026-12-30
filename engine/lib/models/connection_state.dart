@@ -14,7 +14,9 @@ class EngineConnectionState {
     this.activeProfileId,
     this.errorCode,
     DateTime? updatedAt,
-  }) : updatedAt = updatedAt?.toUtc();
+    DateTime? connectedAt,
+  })  : updatedAt = updatedAt?.toUtc(),
+        connectedAt = connectedAt?.toUtc();
 
   factory EngineConnectionState.disconnected({DateTime? updatedAt}) {
     return EngineConnectionState(
@@ -37,11 +39,13 @@ class EngineConnectionState {
   factory EngineConnectionState.connected(
     String profileId, {
     DateTime? updatedAt,
+    DateTime? connectedAt,
   }) {
     return EngineConnectionState(
       status: EngineConnectionStatus.connected,
       activeProfileId: profileId,
       updatedAt: updatedAt,
+      connectedAt: connectedAt,
     );
   }
 
@@ -73,6 +77,7 @@ class EngineConnectionState {
   final String? activeProfileId;
   final EngineErrorCode? errorCode;
   final DateTime? updatedAt;
+  final DateTime? connectedAt;
 
   @override
   String toString() {
@@ -90,9 +95,11 @@ class EngineConnectionState {
             other.status == status &&
             other.activeProfileId == activeProfileId &&
             other.errorCode == errorCode &&
-            other.updatedAt == updatedAt);
+            other.updatedAt == updatedAt &&
+            other.connectedAt == connectedAt);
   }
 
   @override
-  int get hashCode => Object.hash(status, activeProfileId, errorCode, updatedAt);
+  int get hashCode =>
+      Object.hash(status, activeProfileId, errorCode, updatedAt, connectedAt);
 }

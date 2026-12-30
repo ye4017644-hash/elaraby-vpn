@@ -1,5 +1,6 @@
 package com.elaraby.vpn.vpn
 
+import android.os.SystemClock
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicReference
 
@@ -8,13 +9,22 @@ data class VpnStateSnapshot(
     val activeProfileId: String? = null,
     val errorCode: String? = null,
     val updatedAtEpochMs: Long = System.currentTimeMillis(),
+    val connectedAtEpochMs: Long? = null,
+    val connectedAtElapsedMs: Long? = null,
 ) {
-    fun toChannelMap(): Map<String, Any?> = mapOf(
-        "status" to status,
-        "activeProfileId" to activeProfileId,
-        "errorCode" to errorCode,
-        "updatedAtEpochMs" to updatedAtEpochMs,
-    )
+    fun toChannelMap(): Map<String, Any?> {
+        val connectedDurationMs = connectedAtElapsedMs?.let { startedAt ->
+            (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
+        }
+        return mapOf(
+            "status" to status,
+            "activeProfileId" to activeProfileId,
+            "errorCode" to errorCode,
+            "updatedAtEpochMs" to updatedAtEpochMs,
+            "connectedAtEpochMs" to connectedAtEpochMs,
+            "connectedDurationMs" to connectedDurationMs,
+        )
+    }
 }
 
 data class PendingVpnStart(
@@ -27,7 +37,7 @@ data class PendingVpnStart(
  *
  * Security invariants:
  * - Zero Logcat output.
- * - Pending sing-box config JSON is held strictly in memory and cleared immediately upon consumption.
+ * - Pending config JSON is held strictly in memory and cleared immediately upon consumption.
  * - Only real runtime states and standardized error codes are emitted.
  */
 object VpnStateStore {
@@ -72,12 +82,16 @@ object VpnStateStore {
         status: String,
         activeProfileId: String? = null,
         errorCode: String? = null,
+        connectedAtEpochMs: Long? = null,
+        connectedAtElapsedMs: Long? = null,
     ) {
         val snapshot = VpnStateSnapshot(
             status = status,
             activeProfileId = activeProfileId,
             errorCode = errorCode,
             updatedAtEpochMs = System.currentTimeMillis(),
+            connectedAtEpochMs = connectedAtEpochMs,
+            connectedAtElapsedMs = connectedAtElapsedMs,
         )
         currentStateRef.set(snapshot)
         for (listener in listeners) {

@@ -85,7 +85,9 @@ class WindowsVpnRuntime implements VpnRuntime {
     WindowsLocalPortProbe? portProbe,
     DateTime Function()? clock,
     Duration startupTimeout = const Duration(seconds: 6),
-    Duration pollInterval = const Duration(milliseconds: 100),
+    Duration pollInterval = const Duration(milliseconds: 50),
+    Duration initialProbeDelay = const Duration(milliseconds: 80),
+    Duration probeTimeout = const Duration(milliseconds: 150),
   })  : _proxyOptions = proxyOptions,
         _systemProxy = systemProxy ?? const WindowsSystemProxyController(),
         _executablePathResolver =
@@ -95,7 +97,9 @@ class WindowsVpnRuntime implements VpnRuntime {
         _portProbe = portProbe ?? _defaultPortProbe,
         _clock = clock ?? _defaultUtcClock,
         _startupTimeout = startupTimeout,
-        _pollInterval = pollInterval;
+        _pollInterval = pollInterval,
+        _initialProbeDelay = initialProbeDelay,
+        _probeTimeout = probeTimeout;
 
   final WindowsXrayProxyOptions _proxyOptions;
   final WindowsSystemProxyController _systemProxy;
@@ -106,6 +110,8 @@ class WindowsVpnRuntime implements VpnRuntime {
   final DateTime Function() _clock;
   final Duration _startupTimeout;
   final Duration _pollInterval;
+  final Duration _initialProbeDelay;
+  final Duration _probeTimeout;
 
   final StreamController<EngineConnectionState> _stateController =
       StreamController<EngineConnectionState>.broadcast();
@@ -391,23 +397,21 @@ class WindowsVpnRuntime implements VpnRuntime {
     final host = _proxyOptions.listenAddress.trim();
     final deadline = DateTime.now().add(_startupTimeout);
 
+    // Give xray.exe a brief head start so the first probe doesn't hit
+    // Windows' slow loopback WSAECONNREFUSED retry path before ports bind.
+    if (_initialProbeDelay > Duration.zero && !isAborted()) {
+      await Future<void>.delayed(_initialProbeDelay);
+    }
+
     while (!isAborted() && DateTime.now().isBefore(deadline)) {
-      final httpOpen = await _portProbe(
-        host,
-        _proxyOptions.httpPort,
-        const Duration(milliseconds: 250),
-      );
+      final results = await Future.wait<bool>(<Future<bool>>[
+        _portProbe(host, _proxyOptions.httpPort, _probeTimeout),
+        _portProbe(host, _proxyOptions.socksPort, _probeTimeout),
+      ]);
       if (isAborted()) return false;
 
-      if (httpOpen) {
-        final socksOpen = await _portProbe(
-          host,
-          _proxyOptions.socksPort,
-          const Duration(milliseconds: 250),
-        );
-        if (socksOpen) {
-          return !isAborted();
-        }
+      if (results[0] && results[1]) {
+        return true;
       }
 
       if (DateTime.now().isBefore(deadline)) {

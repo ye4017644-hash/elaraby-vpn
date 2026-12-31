@@ -7,6 +7,7 @@ import '../l10n/app_localizations.dart';
 import '../l10n/error_code_l10n.dart';
 import '../theme/elaraby_theme.dart';
 import '../widgets/ltr_text.dart';
+import '../widgets/profile_name_text.dart';
 import '../widgets/protocol_summary.dart';
 import '../widgets/smart_import_sheet.dart';
 
@@ -292,9 +293,13 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                   onDismissError: _clearBannerError,
                   onImportPressed: _openImportSheet,
                 )
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                  children: <Widget>[
+              : Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                      children: <Widget>[
                     if (errorMessage != null) ...<Widget>[
                       _ErrorBanner(
                         message: errorMessage,
@@ -357,6 +362,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                       ),
                     ],
                   ],
+                    ),
+                  ),
                 ),
         );
       },
@@ -625,7 +632,7 @@ class _ProfileRow extends StatelessWidget {
                   Row(
                     children: <Widget>[
                       Expanded(
-                        child: Text(
+                        child: ProfileNameText(
                           profile.name,
                           style: theme.textTheme.bodyLarge?.copyWith(
                             fontWeight: isActive

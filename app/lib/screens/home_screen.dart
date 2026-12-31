@@ -11,6 +11,7 @@ import '../widgets/elaraby_logo.dart';
 import '../widgets/latency_badge.dart';
 import '../widgets/ltr_text.dart';
 import '../widgets/new_year_sparkle_ring.dart';
+import '../widgets/profile_name_text.dart';
 import '../widgets/protocol_summary.dart';
 import '../widgets/smart_import_sheet.dart';
 
@@ -367,6 +368,249 @@ class _HomeScreenState extends State<HomeScreen> {
 
         final disconnectBg = colorScheme.surfaceContainerHigh;
         final disconnectFg = colorScheme.error;
+        final viewportWidth = MediaQuery.sizeOf(context).width;
+        final isWideLayout = viewportWidth >= 920;
+        final showInlineAppBar = viewportWidth < 920;
+
+        final primaryColumnChildren = <Widget>[
+          if (errorMessage != null) ...<Widget>[
+            _HomeErrorBanner(
+              message: errorMessage,
+              onDismiss: _handleDismissError,
+            ),
+            const SizedBox(height: 16),
+          ],
+          Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 340),
+              curve: Curves.easeInOutCubic,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 8,
+              ),
+              decoration: BoxDecoration(
+                color: pillBg,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: glowColor.withAlpha(isConnected ? 115 : 55),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(statusIcon, size: 18, color: pillFg),
+                  const SizedBox(width: 8),
+                  Text(
+                    _statusLabel(l10n, status),
+                    key: HomeScreen.statusLabelKey,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: pillFg,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (isConnected && connectedAt != null) ...<Widget>[
+            const SizedBox(height: 8),
+            Center(
+              child: LtrText(
+                _formatConnectionDuration(connectedAt),
+                key: HomeScreen.connectionDurationKey,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: connectedAccent,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const <FontFeature>[
+                    FontFeature.tabularFigures(),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 28),
+          Center(
+            child: NewYearSparkleRing(
+              active: isConnected,
+              clock: widget.clock,
+              child: Listener(
+                onPointerDown: canTapPrimary
+                    ? (_) => _setPrimaryPressed(true)
+                    : null,
+                onPointerUp: (_) => _setPrimaryPressed(false),
+                onPointerCancel: (_) => _setPrimaryPressed(false),
+                child: AnimatedScale(
+                  scale: _isPrimaryPressed && canTapPrimary ? 0.96 : 1.0,
+                  duration: const Duration(milliseconds: 140),
+                  curve: Curves.easeOutCubic,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 420),
+                    curve: Curves.easeInOutCubic,
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: glowColor.withAlpha(
+                          isConnected ? 185 : (canTapPrimary ? 95 : 40),
+                        ),
+                        width: isConnected ? 2.0 : 1.5,
+                      ),
+                      boxShadow: buttonShadows,
+                    ),
+                    child: SizedBox(
+                      width: 196,
+                      height: 196,
+                      child: FilledButton(
+                        key: HomeScreen.connectButtonKey,
+                        onPressed: canTapPrimary ? _handlePrimaryAction : null,
+                        style: FilledButton.styleFrom(
+                          shape: const CircleBorder(),
+                          backgroundColor: isConnected
+                              ? disconnectBg
+                              : colorScheme.primary,
+                          foregroundColor: isConnected
+                              ? disconnectFg
+                              : colorScheme.onPrimary,
+                          padding: const EdgeInsets.all(20),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 280),
+                              transitionBuilder: _smoothSwitcherTransition,
+                              child: isTransitioning
+                                  ? SizedBox(
+                                      key: const ValueKey<String>(
+                                        'home_primary_spinner',
+                                      ),
+                                      width: 36,
+                                      height: 36,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 3,
+                                        color: colorScheme.onSurfaceVariant,
+                                      ),
+                                    )
+                                  : Icon(
+                                      Icons.power_settings_new_rounded,
+                                      key: ValueKey<bool>(isConnected),
+                                      size: 44,
+                                      color: canTapPrimary
+                                          ? (isConnected
+                                                ? disconnectFg
+                                                : colorScheme.onPrimary)
+                                          : colorScheme.onSurfaceVariant,
+                                    ),
+                            ),
+                            const SizedBox(height: 12),
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 260),
+                              transitionBuilder: _smoothSwitcherTransition,
+                              child: Text(
+                                primaryButtonLabel,
+                                key: ValueKey<String>(primaryButtonLabel),
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: canTapPrimary
+                                      ? (isConnected
+                                            ? disconnectFg
+                                            : colorScheme.onPrimary)
+                                      : colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 32),
+          if (activeProfile != null)
+            _ActiveProfileCard(
+              profile: activeProfile,
+              subscription: widget.controller.activeSubscription,
+              isConnected: isConnected,
+              onTap: widget.onOpenProfiles,
+            )
+          else
+            _NoActiveProfileCard(
+              onImport: _openImportSheet,
+              onOpenProfiles: widget.onOpenProfiles,
+            ),
+        ];
+
+        final quickServersSection = profiles.isNotEmpty
+            ? _QuickServersSection(
+                profiles: profiles,
+                activeProfileId: widget.controller.activeProfileId,
+                isTestingLatencies: widget.controller.isTestingLatencies,
+                latencyForProfile: widget.controller.latencyForProfile,
+                onToggleTestAll: _handleToggleLatencyTest,
+                onSelectProfile: _handleQuickSelectProfile,
+                showRefreshSubscriptions:
+                    widget.controller.subscriptions.isNotEmpty,
+                isRefreshingSubscriptions: _isRefreshingSubscriptions,
+                onRefreshSubscriptions: _handleRefreshSubscriptions,
+                scrollableList: isWideLayout,
+              )
+            : null;
+
+        final Widget bodyContent;
+        if (isWideLayout && quickServersSection != null) {
+          bodyContent = Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1120),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Expanded(
+                      flex: 5,
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: primaryColumnChildren,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 28),
+                    Expanded(
+                      flex: 6,
+                      child: quickServersSection,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        } else {
+          final listView = ListView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            children: <Widget>[
+              ...primaryColumnChildren,
+              if (quickServersSection != null) ...<Widget>[
+                const SizedBox(height: 24),
+                quickServersSection,
+              ],
+            ],
+          );
+          bodyContent = isWideLayout
+              ? Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 680),
+                    child: listView,
+                  ),
+                )
+              : listView;
+        }
 
         return DecoratedBox(
           decoration: tokens.isDark
@@ -376,213 +620,19 @@ class _HomeScreenState extends State<HomeScreen> {
               : BoxDecoration(color: colorScheme.surface),
           child: Scaffold(
             backgroundColor: Colors.transparent,
-            appBar: AppBar(
-              title: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  const ElarabyLogo(size: 26),
-                  const SizedBox(width: 10),
-                  Text(l10n.appTitle),
-                ],
-              ),
-            ),
-            body: SafeArea(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                children: <Widget>[
-                  if (errorMessage != null) ...<Widget>[
-                    _HomeErrorBanner(
-                      message: errorMessage,
-                      onDismiss: _handleDismissError,
+            appBar: showInlineAppBar
+                ? AppBar(
+                    title: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        const ElarabyLogo(size: 26),
+                        const SizedBox(width: 10),
+                        Text(l10n.appTitle),
+                      ],
                     ),
-                    const SizedBox(height: 16),
-                  ],
-                  Center(
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 340),
-                      curve: Curves.easeInOutCubic,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: pillBg,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: glowColor.withAlpha(isConnected ? 115 : 55),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Icon(statusIcon, size: 18, color: pillFg),
-                          const SizedBox(width: 8),
-                          Text(
-                            _statusLabel(l10n, status),
-                            key: HomeScreen.statusLabelKey,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: pillFg,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (isConnected && connectedAt != null) ...<Widget>[
-                    const SizedBox(height: 8),
-                    Center(
-                      child: LtrText(
-                        _formatConnectionDuration(connectedAt),
-                        key: HomeScreen.connectionDurationKey,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: connectedAccent,
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: const <FontFeature>[
-                            FontFeature.tabularFigures(),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 28),
-                  Center(
-                    child: NewYearSparkleRing(
-                      active: isConnected,
-                      clock: widget.clock,
-                      child: Listener(
-                        onPointerDown: canTapPrimary
-                            ? (_) => _setPrimaryPressed(true)
-                            : null,
-                        onPointerUp: (_) => _setPrimaryPressed(false),
-                        onPointerCancel: (_) => _setPrimaryPressed(false),
-                        child: AnimatedScale(
-                          scale: _isPrimaryPressed && canTapPrimary ? 0.96 : 1.0,
-                          duration: const Duration(milliseconds: 140),
-                          curve: Curves.easeOutCubic,
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 420),
-                            curve: Curves.easeInOutCubic,
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: glowColor.withAlpha(
-                                  isConnected ? 185 : (canTapPrimary ? 95 : 40),
-                                ),
-                                width: isConnected ? 2.0 : 1.5,
-                              ),
-                              boxShadow: buttonShadows,
-                            ),
-                            child: SizedBox(
-                              width: 196,
-                              height: 196,
-                              child: FilledButton(
-                                key: HomeScreen.connectButtonKey,
-                                onPressed: canTapPrimary
-                                    ? _handlePrimaryAction
-                                    : null,
-                                style: FilledButton.styleFrom(
-                                  shape: const CircleBorder(),
-                                  backgroundColor: isConnected
-                                      ? disconnectBg
-                                      : colorScheme.primary,
-                                  foregroundColor: isConnected
-                                      ? disconnectFg
-                                      : colorScheme.onPrimary,
-                                  padding: const EdgeInsets.all(20),
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    AnimatedSwitcher(
-                                      duration: const Duration(milliseconds: 280),
-                                      transitionBuilder:
-                                          _smoothSwitcherTransition,
-                                      child: isTransitioning
-                                          ? SizedBox(
-                                              key: const ValueKey<String>(
-                                                'home_primary_spinner',
-                                              ),
-                                              width: 36,
-                                              height: 36,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 3,
-                                                color:
-                                                    colorScheme.onSurfaceVariant,
-                                              ),
-                                            )
-                                          : Icon(
-                                              Icons.power_settings_new_rounded,
-                                              key: ValueKey<bool>(isConnected),
-                                              size: 44,
-                                              color: canTapPrimary
-                                                  ? (isConnected
-                                                        ? disconnectFg
-                                                        : colorScheme.onPrimary)
-                                                  : colorScheme.onSurfaceVariant,
-                                            ),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    AnimatedSwitcher(
-                                      duration: const Duration(milliseconds: 260),
-                                      transitionBuilder:
-                                          _smoothSwitcherTransition,
-                                      child: Text(
-                                        primaryButtonLabel,
-                                        key: ValueKey<String>(primaryButtonLabel),
-                                        textAlign: TextAlign.center,
-                                        style: theme.textTheme.titleMedium
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w600,
-                                              color: canTapPrimary
-                                                  ? (isConnected
-                                                        ? disconnectFg
-                                                        : colorScheme.onPrimary)
-                                                  : colorScheme.onSurfaceVariant,
-                                            ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  if (activeProfile != null)
-                    _ActiveProfileCard(
-                      profile: activeProfile,
-                      subscription: widget.controller.activeSubscription,
-                      isConnected: isConnected,
-                      onTap: widget.onOpenProfiles,
-                    )
-                  else
-                    _NoActiveProfileCard(
-                      onImport: _openImportSheet,
-                      onOpenProfiles: widget.onOpenProfiles,
-                    ),
-                  if (profiles.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: 24),
-                    _QuickServersSection(
-                      profiles: profiles,
-                      activeProfileId: widget.controller.activeProfileId,
-                      isTestingLatencies: widget.controller.isTestingLatencies,
-                      latencyForProfile: widget.controller.latencyForProfile,
-                      onToggleTestAll: _handleToggleLatencyTest,
-                      onSelectProfile: _handleQuickSelectProfile,
-                      showRefreshSubscriptions:
-                          widget.controller.subscriptions.isNotEmpty,
-                      isRefreshingSubscriptions: _isRefreshingSubscriptions,
-                      onRefreshSubscriptions: _handleRefreshSubscriptions,
-                    ),
-                  ],
-                ],
-              ),
-            ),
+                  )
+                : null,
+            body: SafeArea(child: bodyContent),
           ),
         );
       },
@@ -642,7 +692,7 @@ class _ActiveProfileCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Text(
+                    ProfileNameText(
                       profile.name,
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w600,
@@ -774,6 +824,7 @@ class _QuickServersSection extends StatelessWidget {
     required this.showRefreshSubscriptions,
     required this.isRefreshingSubscriptions,
     required this.onRefreshSubscriptions,
+    this.scrollableList = false,
   });
 
   final List<Profile> profiles;
@@ -785,6 +836,7 @@ class _QuickServersSection extends StatelessWidget {
   final bool showRefreshSubscriptions;
   final bool isRefreshingSubscriptions;
   final VoidCallback onRefreshSubscriptions;
+  final bool scrollableList;
 
   @override
   Widget build(BuildContext context) {
@@ -792,51 +844,84 @@ class _QuickServersSection extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
+    final header = Row(
+      children: <Widget>[
+        Expanded(
+          child: Text(
+            l10n.homeServersSectionTitle,
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        if (showRefreshSubscriptions)
+          TextButton.icon(
+            key: HomeScreen.refreshSubscriptionsButtonKey,
+            onPressed: isRefreshingSubscriptions
+                ? null
+                : onRefreshSubscriptions,
+            icon: isRefreshingSubscriptions
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh_rounded, size: 18),
+            label: Text(l10n.homeRefreshSubscriptions),
+          ),
+        TextButton.icon(
+          key: HomeScreen.testAllLatenciesButtonKey,
+          onPressed: onToggleTestAll,
+          icon: Icon(
+            isTestingLatencies ? Icons.stop_rounded : Icons.speed_rounded,
+            size: 18,
+          ),
+          label: Text(
+            isTestingLatencies
+                ? l10n.homeStopTestButton
+                : l10n.homeTestAllButton,
+          ),
+        ),
+      ],
+    );
+
+    if (scrollableList) {
+      return Column(
+        key: HomeScreen.serversSectionKey,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          header,
+          const SizedBox(height: 8),
+          Expanded(
+            child: Card(
+              clipBehavior: Clip.antiAlias,
+              child: ListView.separated(
+                padding: EdgeInsets.zero,
+                itemCount: profiles.length,
+                separatorBuilder: (BuildContext context, int index) =>
+                    const Divider(height: 1),
+                itemBuilder: (BuildContext context, int index) {
+                  final profile = profiles[index];
+                  return _QuickServerRow(
+                    profile: profile,
+                    isActive: profile.id == activeProfileId,
+                    latency: latencyForProfile(profile.id),
+                    onTap: () => onSelectProfile(profile),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     return Column(
       key: HomeScreen.serversSectionKey,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: Text(
-                l10n.homeServersSectionTitle,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            if (showRefreshSubscriptions)
-              TextButton.icon(
-                key: HomeScreen.refreshSubscriptionsButtonKey,
-                onPressed: isRefreshingSubscriptions
-                    ? null
-                    : onRefreshSubscriptions,
-                icon: isRefreshingSubscriptions
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.refresh_rounded, size: 18),
-                label: Text(l10n.homeRefreshSubscriptions),
-              ),
-            TextButton.icon(
-              key: HomeScreen.testAllLatenciesButtonKey,
-              onPressed: onToggleTestAll,
-              icon: Icon(
-                isTestingLatencies ? Icons.stop_rounded : Icons.speed_rounded,
-                size: 18,
-              ),
-              label: Text(
-                isTestingLatencies
-                    ? l10n.homeStopTestButton
-                    : l10n.homeTestAllButton,
-              ),
-            ),
-          ],
-        ),
+        header,
         const SizedBox(height: 6),
         Card(
           clipBehavior: Clip.antiAlias,
@@ -901,7 +986,7 @@ class _QuickServerRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(
+                  ProfileNameText(
                     profile.name,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,

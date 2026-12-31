@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/app_info.dart';
 import '../core/elaraby_app_controller.dart';
 import '../l10n/app_localizations.dart';
+import '../widgets/elaraby_logo.dart';
+import '../widgets/ltr_text.dart';
 import 'home_screen.dart';
 import 'profiles_screen.dart';
 import 'settings_screen.dart';
@@ -23,6 +26,10 @@ class ElarabyShell extends StatefulWidget {
   /// Width threshold (Material 3 Expanded) at which navigation switches from
   /// a bottom [NavigationBar] to a side [NavigationRail].
   static const double wideNavigationBreakpoint = 840;
+
+  /// Width threshold at which the desktop [NavigationRail] expands into a
+  /// branded sidebar with full labels, logo header, and version footer.
+  static const double extendedRailBreakpoint = 920;
 
   static const Key navigationBarKey = Key('shell_navigation_bar');
   static const Key navigationRailKey = Key('shell_navigation_rail');
@@ -60,8 +67,11 @@ class _ElarabyShellState extends State<ElarabyShell> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final useRail =
-        MediaQuery.sizeOf(context).width >= ElarabyShell.wideNavigationBreakpoint;
+    final theme = Theme.of(context);
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final useRail = viewportWidth >= ElarabyShell.wideNavigationBreakpoint;
+    final useExtendedRail =
+        viewportWidth >= ElarabyShell.extendedRailBreakpoint;
 
     final bodyStack = IndexedStack(
       index: _selectedIndex,
@@ -87,7 +97,51 @@ class _ElarabyShellState extends State<ElarabyShell> {
               key: ElarabyShell.navigationRailKey,
               selectedIndex: _selectedIndex,
               onDestinationSelected: _selectTab,
-              labelType: NavigationRailLabelType.all,
+              extended: useExtendedRail,
+              minExtendedWidth: 204,
+              labelType: useExtendedRail
+                  ? NavigationRailLabelType.none
+                  : NavigationRailLabelType.all,
+              leading: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  useExtendedRail ? 16 : 8,
+                  18,
+                  useExtendedRail ? 16 : 8,
+                  20,
+                ),
+                child: useExtendedRail
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          const ElarabyLogo(size: 30, showGlow: true),
+                          const SizedBox(width: 10),
+                          Text(
+                            l10n.appTitle,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                        ],
+                      )
+                    : const ElarabyLogo(size: 28, showGlow: true),
+              ),
+              trailing: Expanded(
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: LtrText(
+                      'v${AppInfo.version}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant.withAlpha(
+                          170,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               destinations: <NavigationRailDestination>[
                 NavigationRailDestination(
                   icon: const Icon(Icons.shield_outlined),

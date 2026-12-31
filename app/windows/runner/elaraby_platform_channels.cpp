@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -243,9 +244,13 @@ bool WriteRegString(HKEY key, const wchar_t* name, const std::wstring& value) {
                         byte_size) == ERROR_SUCCESS;
 }
 
-void NotifySystemProxyChanged() {
+void NotifySystemProxyChangedSync() {
   InternetSetOptionW(nullptr, INTERNET_OPTION_SETTINGS_CHANGED, nullptr, 0);
   InternetSetOptionW(nullptr, INTERNET_OPTION_REFRESH, nullptr, 0);
+}
+
+void NotifySystemProxyChangedAsync() {
+  std::thread([]() { NotifySystemProxyChangedSync(); }).detach();
 }
 
 }  // namespace
@@ -458,7 +463,7 @@ bool ElarabyPlatformChannels::EnableSystemProxy(
   }
 
   proxy_applied_by_app_ = true;
-  NotifySystemProxyChanged();
+  NotifySystemProxyChangedAsync();
   return true;
 }
 
@@ -504,6 +509,6 @@ bool ElarabyPlatformChannels::RestoreSystemProxyIfActive() {
 
   proxy_applied_by_app_ = false;
   saved_proxy_state_ = SavedProxyState{};
-  NotifySystemProxyChanged();
+  NotifySystemProxyChangedAsync();
   return ok;
 }

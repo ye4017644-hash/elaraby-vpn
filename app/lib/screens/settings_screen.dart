@@ -260,9 +260,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
         return Scaffold(
           appBar: AppBar(title: Text(l10n.settingsTitle)),
-          body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-            children: <Widget>[
+          body: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                children: <Widget>[
               if (_errorCode != null) ...<Widget>[
                 Container(
                   key: SettingsScreen.errorBannerKey,
@@ -525,6 +529,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             ],
+              ),
+            ),
           ),
         );
       },

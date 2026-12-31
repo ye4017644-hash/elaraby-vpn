@@ -63,13 +63,15 @@ void main() {
       expect(find.byKey(NewYearSparkleRing.painterKey), findsNothing);
     });
 
-    testWidgets('never renders outside the New Year window', (WidgetTester tester) async {
-      final janFourth = DateTime(2027, 1, 4, 12, 0);
+    testWidgets('renders year-round on any date when connecting', (WidgetTester tester) async {
+      final midYear = DateTime(2027, 7, 15, 12, 0);
 
-      await tester.pumpWidget(wrap(active: false, now: janFourth));
-      await tester.pumpWidget(wrap(active: true, now: janFourth));
+      await tester.pumpWidget(wrap(active: false, now: midYear));
+      await tester.pumpWidget(wrap(active: true, now: midYear));
       await tester.pump(const Duration(milliseconds: 120));
 
+      expect(find.byKey(NewYearSparkleRing.painterKey), findsOneWidget);
+      await tester.pumpAndSettle();
       expect(find.byKey(NewYearSparkleRing.painterKey), findsNothing);
     });
 

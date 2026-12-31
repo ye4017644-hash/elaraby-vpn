@@ -103,8 +103,7 @@ class _NewYearSparkleRingState extends State<NewYearSparkleRing>
     if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
       return false;
     }
-    final now = (widget.clock ?? DateTime.now)();
-    return isNewYearCelebrationWindow(now);
+    return true;
   }
 
   @override

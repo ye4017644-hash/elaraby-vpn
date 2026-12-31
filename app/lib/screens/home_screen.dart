@@ -898,12 +898,17 @@ class _SubscriptionUsageLine extends StatelessWidget {
     }
 
     final usedBytes = usage.usedBytes;
+    final totalBytes = usage.totalBytes;
     if (usage.isUnlimitedTraffic) {
-      parts.add(Text(l10n.homeSubscriptionUnlimited, style: style));
-    } else if (usedBytes != null && usage.totalBytes != null) {
+      if (usedBytes != null) {
+        parts.add(LtrText('${_formatBytes(usedBytes)} / ∞', style: style));
+      } else {
+        parts.add(Text(l10n.homeSubscriptionUnlimited, style: style));
+      }
+    } else if (usedBytes != null && totalBytes != null) {
       parts.add(
         LtrText(
-          '${_formatBytes(usedBytes)} / ${_formatBytes(usage.totalBytes!)}',
+          '${_formatBytes(usedBytes)} / ${_formatBytes(totalBytes)}',
           style: style,
         ),
       );
@@ -911,11 +916,45 @@ class _SubscriptionUsageLine extends StatelessWidget {
       parts.add(LtrText(_formatBytes(usedBytes), style: style));
     }
 
-    return Wrap(
+    final double? limitedProgress =
+        (!usage.isUnlimitedTraffic &&
+                usedBytes != null &&
+                totalBytes != null &&
+                totalBytes > 0)
+            ? (usedBytes / totalBytes).clamp(0.0, 1.0)
+            : null;
+
+    final summaryWrap = Wrap(
       key: HomeScreen.subscriptionUsageKey,
       spacing: 12,
       runSpacing: 4,
       children: parts,
+    );
+
+    if (limitedProgress == null) {
+      return summaryWrap;
+    }
+
+    final tokens = ElarabyVisualTokens.of(context);
+    final barColor = limitedProgress >= 0.9
+        ? tokens.errorAccent
+        : (limitedProgress >= 0.75 ? tokens.connectingAccent : tokens.accent);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        summaryWrap,
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(
+            value: limitedProgress,
+            minHeight: 3,
+            backgroundColor: tokens.subtleBorder.withAlpha(140),
+            valueColor: AlwaysStoppedAnimation<Color>(barColor),
+          ),
+        ),
+      ],
     );
   }
 }

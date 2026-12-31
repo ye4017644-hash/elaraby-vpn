@@ -107,10 +107,17 @@ install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   CONFIGURATIONS Profile;Release
   COMPONENT Runtime)
 
-# Bundle verified Xray-core binary alongside Flutter data when present.
+# Bundle verified Xray-core and Wintun binaries alongside Flutter data when present.
 set(ELARABY_XRAY_BINARY "${CMAKE_CURRENT_SOURCE_DIR}/xray/xray.exe")
 if(EXISTS "${ELARABY_XRAY_BINARY}")
   install(FILES "${ELARABY_XRAY_BINARY}"
+    DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/xray"
+    COMPONENT Runtime)
+endif()
+
+set(ELARABY_WINTUN_BINARY "${CMAKE_CURRENT_SOURCE_DIR}/xray/wintun.dll")
+if(EXISTS "${ELARABY_WINTUN_BINARY}")
+  install(FILES "${ELARABY_WINTUN_BINARY}"
     DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/xray"
     COMPONENT Runtime)
 endif()

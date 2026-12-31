@@ -401,4 +401,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get homeSubscriptionUnlimited => 'غير محدود';
+
+  @override
+  String get windowsTunAdminTitle => 'مطلوب صلاحيات المسؤول';
+
+  @override
+  String get windowsTunAdminMessage =>
+      'وضع TUN يوجّه كل حركة مرور الجهاز ويحتاج تشغيل ELARABY VPN كمسؤول. هل تريد إعادة التشغيل كمسؤول الآن؟';
+
+  @override
+  String get windowsTunRelaunchAction => 'إعادة التشغيل كمسؤول';
 }

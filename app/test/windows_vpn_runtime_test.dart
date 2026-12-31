@@ -12,21 +12,46 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const proxyChannel = MethodChannel(WindowsSystemProxyController.channelName);
+  const vpnChannel = MethodChannel(WindowsVpnPlatformBridge.channelName);
 
   late List<MethodCall> proxyCalls;
+  late List<MethodCall> vpnCalls;
+  late bool mockIsAdmin;
+  late bool mockHasTunInterface;
 
   setUp(() {
     proxyCalls = <MethodCall>[];
+    vpnCalls = <MethodCall>[];
+    mockIsAdmin = true;
+    mockHasTunInterface = true;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(proxyChannel, (MethodCall call) async {
       proxyCalls.add(call);
       return null;
+    });
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(vpnChannel, (MethodCall call) async {
+      vpnCalls.add(call);
+      switch (call.method) {
+        case WindowsVpnPlatformBridge.methodIsRunningAsAdmin:
+          return mockIsAdmin;
+        case WindowsVpnPlatformBridge.methodAttachProcessToJob:
+          return true;
+        case WindowsVpnPlatformBridge.methodHasNetworkInterface:
+          return mockHasTunInterface;
+        case WindowsVpnPlatformBridge.methodGetDefaultOutboundInterface:
+          return 'Wi-Fi';
+        default:
+          return null;
+      }
     });
   });
 
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(proxyChannel, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(vpnChannel, null);
   });
 
   group('WindowsVpnRuntime', () {
@@ -259,6 +284,105 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('TUN mode checks admin and wintun.dll, attaches job, waits for elaraby-tun, and skips system proxy enable', () async {
+      late _FakeProcess spawnedProcess;
+      final fixedClock = DateTime.utc(2026, 12, 31, 5, 0, 0);
+
+      final runtime = WindowsVpnRuntime(
+        mode: WindowsConnectionMode.tun,
+        systemProxy: const WindowsSystemProxyController(channel: proxyChannel),
+        platformBridge: const WindowsVpnPlatformBridge(channel: vpnChannel),
+        executablePathResolver: () => r'C:\fake\data\xray\xray.exe',
+        wintunPathResolver: () => r'C:\fake\data\xray\wintun.dll',
+        executableExistsCheck: (_) => true,
+        processStarter: (String exe, List<String> args) async {
+          spawnedProcess = _FakeProcess();
+          return spawnedProcess;
+        },
+        clock: () => fixedClock,
+        initialProbeDelay: Duration.zero,
+      );
+      addTearDown(runtime.dispose);
+
+      await runtime.start(profileId: 'prof-tun-1', configJson: '{"inbounds":[]}');
+
+      expect(runtime.currentState.status, EngineConnectionStatus.connected);
+      expect(runtime.currentState.activeProfileId, 'prof-tun-1');
+      expect(runtime.currentState.connectedAt, fixedClock);
+      expect(
+        vpnCalls.any(
+          (MethodCall c) =>
+              c.method == WindowsVpnPlatformBridge.methodAttachProcessToJob &&
+              c.arguments == 4242,
+        ),
+        isTrue,
+      );
+      expect(
+        vpnCalls.any(
+          (MethodCall c) =>
+              c.method == WindowsVpnPlatformBridge.methodHasNetworkInterface &&
+              c.arguments == WindowsXrayTunOptions.defaultInterfaceName,
+        ),
+        isTrue,
+      );
+      expect(
+        proxyCalls.where(
+          (MethodCall c) =>
+              c.method == WindowsSystemProxyController.methodEnableProxy,
+        ),
+        isEmpty,
+      );
+
+      await runtime.stop();
+      expect(spawnedProcess.killed, isTrue);
+      expect(runtime.currentState.status, EngineConnectionStatus.disconnected);
+    });
+
+    test('TUN mode rejects start with field permission when not running as admin', () async {
+      mockIsAdmin = false;
+      final runtime = WindowsVpnRuntime(
+        mode: WindowsConnectionMode.tun,
+        systemProxy: const WindowsSystemProxyController(channel: proxyChannel),
+        platformBridge: const WindowsVpnPlatformBridge(channel: vpnChannel),
+        executablePathResolver: () => r'C:\fake\data\xray\xray.exe',
+        wintunPathResolver: () => r'C:\fake\data\xray\wintun.dll',
+        executableExistsCheck: (_) => true,
+      );
+      addTearDown(runtime.dispose);
+
+      await expectLater(
+        runtime.start(profileId: 'prof-tun-1', configJson: '{}'),
+        throwsA(
+          isA<EngineException>()
+              .having((e) => e.code, 'code', EngineErrorCode.runtimeStartFailed)
+              .having((e) => e.field, 'field', 'permission'),
+        ),
+      );
+      expect(runtime.currentState.status, EngineConnectionStatus.error);
+    });
+
+    test('TUN mode fails cleanly when wintun.dll is missing', () async {
+      final runtime = WindowsVpnRuntime(
+        mode: WindowsConnectionMode.tun,
+        systemProxy: const WindowsSystemProxyController(channel: proxyChannel),
+        platformBridge: const WindowsVpnPlatformBridge(channel: vpnChannel),
+        executablePathResolver: () => r'C:\fake\data\xray\xray.exe',
+        wintunPathResolver: () => r'C:\fake\data\xray\wintun.dll',
+        executableExistsCheck: (String path) => path.endsWith('xray.exe'),
+      );
+      addTearDown(runtime.dispose);
+
+      await expectLater(
+        runtime.start(profileId: 'prof-tun-1', configJson: '{}'),
+        throwsA(
+          isA<EngineException>()
+              .having((e) => e.code, 'code', EngineErrorCode.runtimeStartFailed)
+              .having((e) => e.field, 'field', 'wintun'),
+        ),
+      );
+      expect(runtime.currentState.status, EngineConnectionStatus.error);
     });
   });
 }

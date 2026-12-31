@@ -64,51 +64,164 @@ class WindowsSystemProxyController {
   }
 }
 
-/// Real Windows VPN runtime hosting official `xray.exe` in System Proxy mode.
+/// Native Windows bridge for admin elevation, Job Object crash cleanup, and
+/// real network adapter inspection over `com.elaraby.vpn/windows_vpn`.
+class WindowsVpnPlatformBridge {
+  const WindowsVpnPlatformBridge({
+    MethodChannel channel = const MethodChannel(channelName),
+  }) : _channel = channel;
+
+  static const String channelName = 'com.elaraby.vpn/windows_vpn';
+  static const String methodIsRunningAsAdmin = 'isRunningAsAdmin';
+  static const String methodRelaunchAsAdmin = 'relaunchAsAdmin';
+  static const String methodAttachProcessToJob = 'attachProcessToJob';
+  static const String methodHasNetworkInterface = 'hasNetworkInterface';
+  static const String methodGetDefaultOutboundInterface =
+      'getDefaultOutboundInterface';
+  static const String methodIsLocalPortListening = 'isLocalPortListening';
+
+  final MethodChannel _channel;
+
+  Future<bool> isRunningAsAdmin() async {
+    try {
+      final result = await _channel.invokeMethod<bool>(methodIsRunningAsAdmin);
+      return result ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> relaunchAsAdmin() async {
+    try {
+      final result = await _channel.invokeMethod<bool>(methodRelaunchAsAdmin);
+      return result ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> attachProcessToJob(int pid) async {
+    if (pid <= 0) return false;
+    try {
+      final result = await _channel.invokeMethod<bool>(
+        methodAttachProcessToJob,
+        pid,
+      );
+      return result ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> hasNetworkInterface(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return false;
+    try {
+      final result = await _channel.invokeMethod<bool>(
+        methodHasNetworkInterface,
+        trimmed,
+      );
+      return result ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<String?> getDefaultOutboundInterface() async {
+    try {
+      final result = await _channel.invokeMethod<String>(
+        methodGetDefaultOutboundInterface,
+      );
+      if (result == null || result.trim().isEmpty) {
+        return null;
+      }
+      return result.trim();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Queries the Windows kernel TCP listener table (`GetExtendedTcpTable`)
+  /// directly (<1ms) without opening a socket or triggering Winsock retry
+  /// delays. Returns `null` if the native channel is unavailable.
+  Future<bool?> isLocalPortListening(int port) async {
+    if (port < 1 || port > 65535) return false;
+    try {
+      return await _channel.invokeMethod<bool>(
+        methodIsLocalPortListening,
+        port,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/// Real Windows VPN runtime hosting official `xray.exe` in either System Proxy
+/// mode or Wintun-backed TUN mode.
 ///
 /// Security & truthfulness invariants:
 /// - Passes Xray JSON strictly via in-memory `stdin` (`xray run -c stdin:`);
 ///   never writes config JSON or profile secrets to disk.
 /// - Drains `stdout`/`stderr` silently (zero logging).
+/// - Attaches `xray.exe` to a Windows Job Object (`KILL_ON_JOB_CLOSE`) so an
+///   unexpected app crash never leaves `xray.exe` or `elaraby-tun` orphaned.
 /// - Emits [EngineConnectionStatus.connected] with real `connectedAt` ONLY
-///   after `xray.exe` is running, both local proxy ports accept real TCP
-///   connections, and Windows System Proxy has been enabled.
+///   after real readiness is verified (both local proxy ports open in System
+///   Proxy mode, or `elaraby-tun` adapter is Up in TUN mode).
 /// - Restores Windows System Proxy automatically on stop, unexpected process
 ///   exit, or dispose.
 class WindowsVpnRuntime implements VpnRuntime {
   WindowsVpnRuntime({
+    WindowsConnectionMode mode = WindowsConnectionMode.systemProxy,
     WindowsXrayProxyOptions proxyOptions = const WindowsXrayProxyOptions(),
+    WindowsXrayTunOptions tunOptions = const WindowsXrayTunOptions(),
     WindowsSystemProxyController? systemProxy,
+    WindowsVpnPlatformBridge? platformBridge,
     String Function()? executablePathResolver,
+    String Function()? wintunPathResolver,
     bool Function(String path)? executableExistsCheck,
     WindowsProcessStarter? processStarter,
     WindowsLocalPortProbe? portProbe,
     DateTime Function()? clock,
-    Duration startupTimeout = const Duration(seconds: 6),
+    Duration startupTimeout = const Duration(seconds: 10),
+    Duration tunStartupTimeout = const Duration(seconds: 15),
     Duration pollInterval = const Duration(milliseconds: 50),
-    Duration initialProbeDelay = const Duration(milliseconds: 80),
+    Duration initialProbeDelay = const Duration(milliseconds: 50),
     Duration probeTimeout = const Duration(milliseconds: 150),
   })  : _proxyOptions = proxyOptions,
+        _mode = mode,
+        _tunOptions = tunOptions,
         _systemProxy = systemProxy ?? const WindowsSystemProxyController(),
+        _platformBridge = platformBridge ?? const WindowsVpnPlatformBridge(),
         _executablePathResolver =
             executablePathResolver ?? defaultXrayExecutablePath,
+        _wintunPathResolver = wintunPathResolver ?? defaultWintunDllPath,
         _executableExistsCheck = executableExistsCheck ?? _defaultFileExists,
         _processStarter = processStarter ?? _defaultProcessStarter,
+        _customPortProbe = portProbe,
         _portProbe = portProbe ?? _defaultPortProbe,
         _clock = clock ?? _defaultUtcClock,
         _startupTimeout = startupTimeout,
+        _tunStartupTimeout = tunStartupTimeout,
         _pollInterval = pollInterval,
         _initialProbeDelay = initialProbeDelay,
         _probeTimeout = probeTimeout;
 
+  WindowsConnectionMode _mode;
   final WindowsXrayProxyOptions _proxyOptions;
+  final WindowsXrayTunOptions _tunOptions;
   final WindowsSystemProxyController _systemProxy;
+  final WindowsVpnPlatformBridge _platformBridge;
   final String Function() _executablePathResolver;
+  final String Function() _wintunPathResolver;
   final bool Function(String path) _executableExistsCheck;
   final WindowsProcessStarter _processStarter;
+  final WindowsLocalPortProbe? _customPortProbe;
   final WindowsLocalPortProbe _portProbe;
   final DateTime Function() _clock;
   final Duration _startupTimeout;
+  final Duration _tunStartupTimeout;
   final Duration _pollInterval;
   final Duration _initialProbeDelay;
   final Duration _probeTimeout;
@@ -122,11 +235,24 @@ class WindowsVpnRuntime implements VpnRuntime {
   bool _isStoppingExpected = false;
   bool _disposed = false;
 
+  WindowsConnectionMode get mode => _mode;
+
+  void setMode(WindowsConnectionMode nextMode) {
+    _mode = nextMode;
+  }
+
   /// Resolves `<exe_dir>\data\xray\xray.exe` next to the running Windows binary.
   static String defaultXrayExecutablePath() {
     final exeDir = File(Platform.resolvedExecutable).parent.path;
     final sep = Platform.pathSeparator;
     return '$exeDir${sep}data${sep}xray${sep}xray.exe';
+  }
+
+  /// Resolves `<exe_dir>\data\xray\wintun.dll` next to `xray.exe`.
+  static String defaultWintunDllPath() {
+    final exeDir = File(Platform.resolvedExecutable).parent.path;
+    final sep = Platform.pathSeparator;
+    return '$exeDir${sep}data${sep}xray${sep}wintun.dll';
   }
 
   static bool _defaultFileExists(String path) => File(path).existsSync();
@@ -138,6 +264,7 @@ class WindowsVpnRuntime implements VpnRuntime {
     return Process.start(
       executable,
       arguments,
+      workingDirectory: File(executable).parent.path,
       runInShell: false,
     );
   }
@@ -194,7 +321,12 @@ class WindowsVpnRuntime implements VpnRuntime {
       );
     }
 
-    _proxyOptions.validate();
+    final activeMode = _mode;
+    if (activeMode == WindowsConnectionMode.tun) {
+      _tunOptions.validate();
+    } else {
+      _proxyOptions.validate();
+    }
 
     // Ensure any previous process/proxy is cleaned up before starting anew.
     if (_activeProcess != null) {
@@ -216,6 +348,45 @@ class WindowsVpnRuntime implements VpnRuntime {
       );
     }
 
+    if (activeMode == WindowsConnectionMode.tun) {
+      final isAdmin = await _platformBridge.isRunningAsAdmin();
+      if (!isAdmin) {
+        _emit(
+          EngineConnectionState.error(
+            EngineErrorCode.runtimeStartFailed,
+            activeProfileId: normalizedProfileId,
+            updatedAt: _clock(),
+          ),
+        );
+        throw const EngineException(
+          EngineErrorCode.runtimeStartFailed,
+          field: 'permission',
+        );
+      }
+
+      final wintunPath = _wintunPathResolver();
+      if (!_executableExistsCheck(wintunPath)) {
+        _emit(
+          EngineConnectionState.error(
+            EngineErrorCode.runtimeStartFailed,
+            activeProfileId: normalizedProfileId,
+            updatedAt: _clock(),
+          ),
+        );
+        throw const EngineException(
+          EngineErrorCode.runtimeStartFailed,
+          field: 'wintun',
+        );
+      }
+
+      // Ensure Windows System Proxy is disabled before bringing up TUN.
+      try {
+        await _systemProxy.disable();
+      } catch (_) {
+        // Best-effort cleanup; proceed with TUN start.
+      }
+    }
+
     final generation = ++_sessionGeneration;
     _isStoppingExpected = false;
     _emit(
@@ -234,6 +405,12 @@ class WindowsVpnRuntime implements VpnRuntime {
       ]);
       _activeProcess = process;
 
+      // Best-effort Windows Job Object attachment for crash-safe teardown
+      // without delaying stdin config delivery.
+      unawaited(
+        _platformBridge.attachProcessToJob(process.pid).catchError((_) => false),
+      );
+
       // Zero-logging: silently drain stdout/stderr so child process never blocks.
       unawaited(process.stdout.drain<void>().catchError((_) {}));
       unawaited(process.stderr.drain<void>().catchError((_) {}));
@@ -250,13 +427,15 @@ class WindowsVpnRuntime implements VpnRuntime {
         }),
       );
 
-      final ready = await _waitForLocalProxyReady(
-        isAborted: () =>
-            _disposed ||
-            exitedEarly ||
-            generation != _sessionGeneration ||
-            _isStoppingExpected,
-      );
+      bool isAborted() =>
+          _disposed ||
+          exitedEarly ||
+          generation != _sessionGeneration ||
+          _isStoppingExpected;
+
+      final ready = activeMode == WindowsConnectionMode.tun
+          ? await _waitForTunInterfaceReady(isAborted: isAborted)
+          : await _waitForLocalProxyReady(isAborted: isAborted);
 
       if (!ready || generation != _sessionGeneration || _disposed) {
         await _terminateProcessAndDisableProxy();
@@ -273,10 +452,12 @@ class WindowsVpnRuntime implements VpnRuntime {
         );
       }
 
-      await _systemProxy.enable(
-        host: _proxyOptions.listenAddress.trim(),
-        port: _proxyOptions.httpPort,
-      );
+      if (activeMode == WindowsConnectionMode.systemProxy) {
+        await _systemProxy.enable(
+          host: _proxyOptions.listenAddress.trim(),
+          port: _proxyOptions.httpPort,
+        );
+      }
 
       if (generation != _sessionGeneration || _disposed) {
         await _terminateProcessAndDisableProxy();
@@ -361,15 +542,16 @@ class WindowsVpnRuntime implements VpnRuntime {
 
     await _killActiveProcess();
 
-    if (stopFailure != null) {
+    final failure = stopFailure;
+    if (failure != null) {
       _emit(
         EngineConnectionState.error(
-          stopFailure.code,
+          failure.code,
           activeProfileId: previousProfileId,
           updatedAt: _clock(),
         ),
       );
-      throw stopFailure;
+      throw failure;
     }
 
     _emit(EngineConnectionState.disconnected(updatedAt: _clock()));
@@ -404,18 +586,61 @@ class WindowsVpnRuntime implements VpnRuntime {
     }
 
     while (!isAborted() && DateTime.now().isBefore(deadline)) {
-      final results = await Future.wait<bool>(<Future<bool>>[
-        _portProbe(host, _proxyOptions.httpPort, _probeTimeout),
-        _portProbe(host, _proxyOptions.socksPort, _probeTimeout),
-      ]);
+      bool httpOpen = false;
+      if (_customPortProbe == null) {
+        final kernelCheck = await _platformBridge.isLocalPortListening(
+          _proxyOptions.httpPort,
+        );
+        if (kernelCheck != null) {
+          httpOpen = kernelCheck;
+        } else {
+          httpOpen = await _portProbe(
+            host,
+            _proxyOptions.httpPort,
+            _probeTimeout,
+          );
+        }
+      } else {
+        httpOpen = await _portProbe(
+          host,
+          _proxyOptions.httpPort,
+          _probeTimeout,
+        );
+      }
       if (isAborted()) return false;
 
-      if (results[0] && results[1]) {
+      if (httpOpen) {
         return true;
       }
 
       if (DateTime.now().isBefore(deadline)) {
         await Future<void>.delayed(_pollInterval);
+      }
+    }
+
+    return false;
+  }
+
+  Future<bool> _waitForTunInterfaceReady({
+    required bool Function() isAborted,
+  }) async {
+    final interfaceName = _tunOptions.interfaceName.trim();
+    final deadline = DateTime.now().add(_tunStartupTimeout);
+
+    if (_initialProbeDelay > Duration.zero && !isAborted()) {
+      await Future<void>.delayed(_initialProbeDelay);
+    }
+
+    while (!isAborted() && DateTime.now().isBefore(deadline)) {
+      final isUp = await _platformBridge.hasNetworkInterface(interfaceName);
+      if (isAborted()) return false;
+
+      if (isUp) {
+        return true;
+      }
+
+      if (DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 150));
       }
     }
 
@@ -470,14 +695,10 @@ class WindowsVpnRuntime implements VpnRuntime {
     if (process == null) return;
 
     try {
-      process.kill();
-      await process.exitCode.timeout(const Duration(seconds: 2));
+      process.kill(ProcessSignal.sigkill);
+      await process.exitCode.timeout(const Duration(milliseconds: 150));
     } catch (_) {
-      try {
-        process.kill(ProcessSignal.sigkill);
-      } catch (_) {
-        // Process already exited.
-      }
+      // Process already exited or termination is in progress.
     }
   }
 

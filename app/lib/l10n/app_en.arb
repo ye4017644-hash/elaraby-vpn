@@ -158,5 +158,8 @@
   "homeSubscriptionDaysLeft": "Days left",
   "homeSubscriptionExpired": "Expired",
   "homeSubscriptionUsageUnavailable": "Usage data not provided by the provider",
-  "homeSubscriptionUnlimited": "Unlimited"
+  "homeSubscriptionUnlimited": "Unlimited",
+  "windowsTunAdminTitle": "Administrator privileges required",
+  "windowsTunAdminMessage": "TUN mode routes all device traffic and requires running ELARABY VPN as Administrator. Relaunch as Administrator now?",
+  "windowsTunRelaunchAction": "Relaunch as Admin"
 }

@@ -155,5 +155,8 @@
   "homeSubscriptionDaysLeft": "الأيام المتبقية",
   "homeSubscriptionExpired": "منتهي",
   "homeSubscriptionUsageUnavailable": "بيانات الاستهلاك غير متوفرة من المزود",
-  "homeSubscriptionUnlimited": "غير محدود"
+  "homeSubscriptionUnlimited": "غير محدود",
+  "windowsTunAdminTitle": "مطلوب صلاحيات المسؤول",
+  "windowsTunAdminMessage": "وضع TUN يوجّه كل حركة مرور الجهاز ويحتاج تشغيل ELARABY VPN كمسؤول. هل تريد إعادة التشغيل كمسؤول الآن؟",
+  "windowsTunRelaunchAction": "إعادة التشغيل كمسؤول"
 }

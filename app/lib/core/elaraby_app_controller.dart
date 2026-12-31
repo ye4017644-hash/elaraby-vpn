@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -115,6 +116,10 @@ class ElarabyAppController extends ChangeNotifier {
     ServerLatencyTester latencyTester = const ServerLatencyTester(),
     DateTime Function()? clock,
     bool ownsConnectionController = true,
+    WindowsVpnRuntime? windowsRuntime,
+    WindowsVpnPlatformBridge? windowsPlatformBridge,
+    AtomicFileStore? windowsModeStore,
+    void Function(String? interfaceName)? onWindowsOutboundInterfaceResolved,
   }) : _vaultRepository = vaultRepository,
        _deviceIdStore = deviceIdStore,
        _localeStore = localeStore,
@@ -129,6 +134,10 @@ class ElarabyAppController extends ChangeNotifier {
        _latencyTester = latencyTester,
        _clock = clock ?? _defaultUtcClock,
        _ownsConnectionController = ownsConnectionController,
+       _windowsRuntime = windowsRuntime,
+       _windowsPlatformBridge = windowsPlatformBridge,
+       _windowsModeStore = windowsModeStore,
+       _onWindowsOutboundInterfaceResolved = onWindowsOutboundInterfaceResolved,
        _connectionState = connectionController.currentState;
 
   static const Set<String> supportedLocaleCodes = <String>{'en', 'ar', 'ru'};
@@ -161,6 +170,11 @@ class ElarabyAppController extends ChangeNotifier {
   final ServerLatencyTester _latencyTester;
   final DateTime Function() _clock;
   final bool _ownsConnectionController;
+  final WindowsVpnRuntime? _windowsRuntime;
+  final WindowsVpnPlatformBridge? _windowsPlatformBridge;
+  final AtomicFileStore? _windowsModeStore;
+  final void Function(String? interfaceName)?
+  _onWindowsOutboundInterfaceResolved;
   final Random _random = Random.secure();
   final Map<String, ServerLatencyResult> _latencies =
       <String, ServerLatencyResult>{};
@@ -174,6 +188,9 @@ class ElarabyAppController extends ChangeNotifier {
   EngineConnectionState _connectionState;
   Locale? _locale;
   ThemeMode _themeMode = ThemeMode.dark;
+  WindowsConnectionMode _windowsConnectionMode =
+      WindowsConnectionMode.systemProxy;
+  bool _isWindowsAdmin = false;
 
   bool _isInitialized = false;
   bool _isBusy = false;
@@ -223,10 +240,23 @@ class ElarabyAppController extends ChangeNotifier {
 
     if (isWindows) {
       const proxyOptions = WindowsXrayProxyOptions();
-      final runtime = WindowsVpnRuntime(proxyOptions: proxyOptions);
+      const platformBridge = WindowsVpnPlatformBridge();
+      final runtime = WindowsVpnRuntime(
+        proxyOptions: proxyOptions,
+        platformBridge: platformBridge,
+      );
+      String? resolvedOutboundInterface;
+      final configBuilder = _DynamicWindowsXrayConfigBuilder(
+        proxyOptions: proxyOptions,
+        modeProvider: () => runtime.mode,
+        outboundInterfaceProvider: () => resolvedOutboundInterface,
+      );
       final connectionController = ConnectionController(
         runtime: runtime,
-        configBuilder: const WindowsXrayConfigBuilder(options: proxyOptions),
+        configBuilder: configBuilder,
+      );
+      final windowsModeStore = AtomicFileStore(
+        '${paths.baseDir}${Platform.pathSeparator}windows_mode.txt',
       );
       return ElarabyAppController(
         vaultRepository: vaultRepository,
@@ -236,6 +266,12 @@ class ElarabyAppController extends ChangeNotifier {
         connectionController: connectionController,
         subscriptionFetcher: subscriptionFetcher,
         deviceMetadataLoader: _loadWindowsDeviceMetadata,
+        windowsRuntime: runtime,
+        windowsPlatformBridge: platformBridge,
+        windowsModeStore: windowsModeStore,
+        onWindowsOutboundInterfaceResolved: (String? iface) {
+          resolvedOutboundInterface = iface;
+        },
       );
     }
 
@@ -354,6 +390,9 @@ class ElarabyAppController extends ChangeNotifier {
 
   Locale? get locale => _locale;
   ThemeMode get themeMode => _themeMode;
+  bool get supportsWindowsConnectionMode => _windowsRuntime != null;
+  WindowsConnectionMode get windowsConnectionMode => _windowsConnectionMode;
+  bool get isWindowsAdmin => _isWindowsAdmin;
   bool get isInitialized => _isInitialized;
   bool get isBusy => _isBusy;
   EngineErrorCode? get lastEngineError => _lastEngineError;
@@ -399,6 +438,17 @@ class ElarabyAppController extends ChangeNotifier {
       }
 
       _themeMode = await _themeStore.loadThemeMode();
+
+      if (_windowsPlatformBridge != null) {
+        _isWindowsAdmin = await _windowsPlatformBridge.isRunningAsAdmin();
+        final savedMode = await _loadSavedWindowsMode();
+        if (savedMode == WindowsConnectionMode.tun && _isWindowsAdmin) {
+          _windowsConnectionMode = WindowsConnectionMode.tun;
+        } else {
+          _windowsConnectionMode = WindowsConnectionMode.systemProxy;
+        }
+        _windowsRuntime?.setMode(_windowsConnectionMode);
+      }
 
       var vaultLoadedSuccessfully = false;
       try {
@@ -980,6 +1030,81 @@ class ElarabyAppController extends ChangeNotifier {
     }
   }
 
+  /// Switches between Windows System Proxy and TUN modes. If currently
+  /// connected or connecting, disconnects and reconnects automatically in the
+  /// newly selected mode.
+  Future<void> setWindowsConnectionMode(WindowsConnectionMode mode) async {
+    final windowsRuntime = _windowsRuntime;
+    if (windowsRuntime == null || mode == _windowsConnectionMode) return;
+    if (mode == WindowsConnectionMode.tun && !_isWindowsAdmin) {
+      return;
+    }
+
+    final shouldReconnect =
+        _connectionState.status == EngineConnectionStatus.connected ||
+        _connectionState.status == EngineConnectionStatus.connecting;
+
+    _clearErrorsInternal();
+    _setBusy(true);
+    try {
+      if (isTunnelActive) {
+        await _disconnectSafely();
+      }
+      _windowsConnectionMode = mode;
+      windowsRuntime.setMode(mode);
+      await _saveWindowsMode(mode);
+      _notifySafe();
+    } finally {
+      _setBusy(false);
+    }
+
+    if (shouldReconnect && !_disposed && activeProfile != null) {
+      await connect();
+    }
+  }
+
+  /// Persists TUN as the desired mode, cleanly stops any active tunnel, and
+  /// requests a UAC-elevated relaunch on Windows. Returns `true` when the
+  /// elevated instance was launched successfully.
+  Future<bool> relaunchWindowsAsAdminForTun() async {
+    final bridge = _windowsPlatformBridge;
+    if (bridge == null) return false;
+
+    await _saveWindowsMode(WindowsConnectionMode.tun);
+    if (isTunnelActive) {
+      await _disconnectSafely();
+    }
+    return bridge.relaunchAsAdmin();
+  }
+
+  Future<WindowsConnectionMode> _loadSavedWindowsMode() async {
+    final store = _windowsModeStore;
+    if (store == null) return WindowsConnectionMode.systemProxy;
+    try {
+      final bytes = await store.readBytes();
+      if (bytes == null || bytes.isEmpty) {
+        return WindowsConnectionMode.systemProxy;
+      }
+      final raw = utf8.decode(bytes).trim().toLowerCase();
+      return raw == 'tun'
+          ? WindowsConnectionMode.tun
+          : WindowsConnectionMode.systemProxy;
+    } catch (_) {
+      return WindowsConnectionMode.systemProxy;
+    }
+  }
+
+  Future<void> _saveWindowsMode(WindowsConnectionMode mode) async {
+    final store = _windowsModeStore;
+    if (store == null) return;
+    try {
+      final raw = mode == WindowsConnectionMode.tun ? 'tun' : 'systemProxy';
+      await store.writeBytes(Uint8List.fromList(utf8.encode(raw)));
+    } catch (_) {
+      // Non-sensitive preference; ignore persistence failure.
+    }
+  }
+
   /// Connects using the currently selected active profile.
   ///
   /// Requests the notification permission first so the foreground-service
@@ -1154,4 +1279,38 @@ class ElarabyAppController extends ChangeNotifier {
     }
     super.dispose();
   }
+}
+
+class _DynamicWindowsXrayConfigBuilder implements RuntimeConfigBuilder {
+  const _DynamicWindowsXrayConfigBuilder({
+    required this.proxyOptions,
+    required this.modeProvider,
+    required this.outboundInterfaceProvider,
+  });
+
+  final WindowsXrayProxyOptions proxyOptions;
+  final WindowsConnectionMode Function() modeProvider;
+  final String? Function() outboundInterfaceProvider;
+
+  WindowsXrayConfigBuilder _currentBuilder() {
+    final mode = modeProvider();
+    if (mode == WindowsConnectionMode.tun) {
+      return const WindowsXrayConfigBuilder(
+        mode: WindowsConnectionMode.tun,
+        tunOptions: WindowsXrayTunOptions(),
+      );
+    }
+    return WindowsXrayConfigBuilder(
+      mode: WindowsConnectionMode.systemProxy,
+      options: proxyOptions,
+    );
+  }
+
+  @override
+  Map<String, dynamic> build(Profile profile) =>
+      _currentBuilder().build(profile);
+
+  @override
+  String buildJson(Profile profile, {bool pretty = false}) =>
+      _currentBuilder().buildJson(profile, pretty: pretty);
 }

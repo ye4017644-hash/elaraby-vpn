@@ -768,6 +768,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unlimited'**
   String get homeSubscriptionUnlimited;
+
+  /// No description provided for @windowsTunAdminTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Administrator privileges required'**
+  String get windowsTunAdminTitle;
+
+  /// No description provided for @windowsTunAdminMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'TUN mode routes all device traffic and requires running ELARABY VPN as Administrator. Relaunch as Administrator now?'**
+  String get windowsTunAdminMessage;
+
+  /// No description provided for @windowsTunRelaunchAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Relaunch as Admin'**
+  String get windowsTunRelaunchAction;
 }
 
 class _AppLocalizationsDelegate

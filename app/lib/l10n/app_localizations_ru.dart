@@ -417,4 +417,14 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get homeSubscriptionUnlimited => 'Безлимит';
+
+  @override
+  String get windowsTunAdminTitle => 'Требуются права администратора';
+
+  @override
+  String get windowsTunAdminMessage =>
+      'Режим TUN направляет весь трафик устройства и требует запуска ELARABY VPN от имени администратора. Перезапустить сейчас?';
+
+  @override
+  String get windowsTunRelaunchAction => 'Перезапустить';
 }

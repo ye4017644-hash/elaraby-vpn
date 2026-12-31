@@ -1,12 +1,21 @@
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <iphlpapi.h>
+
 #include "elaraby_platform_channels.h"
 
-#include <windows.h>
 #include <dpapi.h>
+#include <shellapi.h>
 #include <shlobj.h>
 #include <wininet.h>
 
+#include <condition_variable>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -33,7 +42,18 @@ constexpr char kArgPort[] = "port";
 constexpr char kErrorInvalidProxyArgs[] = "INVALID_PROXY_ARGS";
 constexpr char kErrorSystemProxyFailed[] = "SYSTEM_PROXY_FAILED";
 
+constexpr char kWindowsVpnChannelName[] = "com.elaraby.vpn/windows_vpn";
+constexpr char kMethodIsRunningAsAdmin[] = "isRunningAsAdmin";
+constexpr char kMethodRelaunchAsAdmin[] = "relaunchAsAdmin";
+constexpr char kMethodAttachProcessToJob[] = "attachProcessToJob";
+constexpr char kMethodHasNetworkInterface[] = "hasNetworkInterface";
+constexpr char kMethodGetDefaultOutboundInterface[] =
+    "getDefaultOutboundInterface";
+constexpr char kMethodIsLocalPortListening[] = "isLocalPortListening";
+constexpr char kErrorInvalidVpnArgs[] = "INVALID_VPN_ARGS";
+
 constexpr wchar_t kAppStorageFolderName[] = L"ELARABY VPN";
+constexpr wchar_t kTunInterfaceName[] = L"elaraby-tun";
 constexpr uint8_t kDpapiFormatVersion = 0x01;
 constexpr size_t kExpectedKeyLengthBytes = 32;
 constexpr char kDpapiEntropy[] = "com.elaraby.vpn.vault.master_key.v1";
@@ -66,6 +86,27 @@ bool WideToUtf8(const std::wstring& wide, std::string* utf8_out) {
     return false;
   }
   *utf8_out = std::move(result);
+  return true;
+}
+
+bool Utf8ToWide(const std::string& utf8, std::wstring* wide_out) {
+  if (utf8.empty()) {
+    return false;
+  }
+  const int required = MultiByteToWideChar(
+      CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(),
+      static_cast<int>(utf8.size()), nullptr, 0);
+  if (required <= 0) {
+    return false;
+  }
+  std::wstring result(static_cast<size_t>(required), L'\0');
+  const int written = MultiByteToWideChar(
+      CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(),
+      static_cast<int>(utf8.size()), result.data(), required);
+  if (written != required) {
+    return false;
+  }
+  *wide_out = std::move(result);
   return true;
 }
 
@@ -113,8 +154,6 @@ bool WrapKeyWithDpapi(const std::vector<uint8_t>& raw_key,
     return false;
   }
 
-  // Copy raw key into a mutable buffer because DATA_BLOB requires non-const
-  // BYTE*; wipe it immediately after CryptProtectData returns.
   std::vector<uint8_t> mutable_key(raw_key.begin(), raw_key.end());
   DATA_BLOB input_blob{};
   input_blob.pbData = mutable_key.data();
@@ -249,8 +288,206 @@ void NotifySystemProxyChangedSync() {
   InternetSetOptionW(nullptr, INTERNET_OPTION_REFRESH, nullptr, 0);
 }
 
+// Single serialized background worker for WinINet proxy refresh notifications.
+// Prevents race conditions between rapid enable/disable calls without blocking
+// the Flutter UI thread.
+class ProxyRefreshWorker {
+ public:
+  static ProxyRefreshWorker& Instance() {
+    static ProxyRefreshWorker worker;
+    return worker;
+  }
+
+  void ScheduleRefresh() {
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      if (!started_) {
+        started_ = true;
+        worker_ = std::thread([this]() { RunLoop(); });
+        worker_.detach();
+      }
+      pending_ = true;
+    }
+    cv_.notify_one();
+  }
+
+ private:
+  ProxyRefreshWorker() = default;
+
+  void RunLoop() {
+    for (;;) {
+      {
+        std::unique_lock<std::mutex> lock(mutex_);
+        cv_.wait(lock, [this]() { return pending_; });
+        pending_ = false;
+      }
+      NotifySystemProxyChangedSync();
+    }
+  }
+
+  std::mutex mutex_;
+  std::condition_variable cv_;
+  std::thread worker_;
+  bool started_ = false;
+  bool pending_ = false;
+};
+
 void NotifySystemProxyChangedAsync() {
-  std::thread([]() { NotifySystemProxyChangedSync(); }).detach();
+  ProxyRefreshWorker::Instance().ScheduleRefresh();
+}
+
+bool IsProcessElevatedAdmin() {
+  SID_IDENTIFIER_AUTHORITY nt_authority = SECURITY_NT_AUTHORITY;
+  PSID administrators_group = nullptr;
+  if (!AllocateAndInitializeSid(
+          &nt_authority, 2, SECURITY_BUILTIN_DOMAIN_RID,
+          DOMAIN_ALIAS_RID_ADMINS, 0, 0, 0, 0, 0, 0, &administrators_group)) {
+    return false;
+  }
+  BOOL is_member = FALSE;
+  const BOOL ok =
+      CheckTokenMembership(nullptr, administrators_group, &is_member);
+  FreeSid(administrators_group);
+  return ok != FALSE && is_member != FALSE;
+}
+
+bool RelaunchCurrentExecutableAsAdmin() {
+  std::wstring exe_path(MAX_PATH, L'\0');
+  DWORD length = GetModuleFileNameW(
+      nullptr, exe_path.data(), static_cast<DWORD>(exe_path.size()));
+  while (length == exe_path.size() && GetLastError() == ERROR_INSUFFICIENT_BUFFER) {
+    exe_path.resize(exe_path.size() * 2);
+    length = GetModuleFileNameW(
+        nullptr, exe_path.data(), static_cast<DWORD>(exe_path.size()));
+  }
+  if (length == 0) {
+    return false;
+  }
+  exe_path.resize(length);
+
+  const HINSTANCE result = ShellExecuteW(
+      nullptr, L"runas", exe_path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+  return reinterpret_cast<intptr_t>(result) > 32;
+}
+
+bool IsLocalTcpPortListening(uint16_t port) {
+  ULONG size = 0;
+  DWORD status = GetExtendedTcpTable(
+      nullptr, &size, FALSE, AF_INET, TCP_TABLE_BASIC_LISTENER, 0);
+  if (status == ERROR_INSUFFICIENT_BUFFER && size > 0) {
+    std::vector<uint8_t> buffer(size);
+    status = GetExtendedTcpTable(
+        buffer.data(), &size, FALSE, AF_INET, TCP_TABLE_BASIC_LISTENER, 0);
+    if (status == NO_ERROR) {
+      const auto* table =
+          reinterpret_cast<const MIB_TCPTABLE*>(buffer.data());
+      for (DWORD i = 0; i < table->dwNumEntries; ++i) {
+        const MIB_TCPROW& row = table->table[i];
+        if (row.dwState == MIB_TCP_STATE_LISTEN &&
+            ntohs(static_cast<u_short>(row.dwLocalPort)) == port) {
+          return true;
+        }
+      }
+    }
+  }
+
+  ULONG size6 = 0;
+  status = GetExtendedTcpTable(
+      nullptr, &size6, FALSE, AF_INET6, TCP_TABLE_BASIC_LISTENER, 0);
+  if (status == ERROR_INSUFFICIENT_BUFFER && size6 > 0) {
+    std::vector<uint8_t> buffer6(size6);
+    status = GetExtendedTcpTable(
+        buffer6.data(), &size6, FALSE, AF_INET6, TCP_TABLE_BASIC_LISTENER, 0);
+    if (status == NO_ERROR) {
+      const auto* table6 =
+          reinterpret_cast<const MIB_TCP6TABLE*>(buffer6.data());
+      for (DWORD i = 0; i < table6->dwNumEntries; ++i) {
+        const MIB_TCP6ROW& row = table6->table[i];
+        if (row.State == MIB_TCP_STATE_LISTEN &&
+            ntohs(static_cast<u_short>(row.dwLocalPort)) == port) {
+          return true;
+        }
+      }
+    }
+  }
+
+  return false;
+}
+
+bool HasActiveNetworkInterfaceByName(const std::wstring& target_name) {
+  if (target_name.empty()) {
+    return false;
+  }
+
+  ULONG buffer_size = 16 * 1024;
+  std::vector<uint8_t> buffer(buffer_size);
+  ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST |
+                GAA_FLAG_SKIP_DNS_SERVER;
+
+  ULONG status = GetAdaptersAddresses(
+      AF_UNSPEC, flags, nullptr,
+      reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data()), &buffer_size);
+  if (status == ERROR_BUFFER_OVERFLOW) {
+    buffer.resize(buffer_size);
+    status = GetAdaptersAddresses(
+        AF_UNSPEC, flags, nullptr,
+        reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data()), &buffer_size);
+  }
+  if (status != ERROR_SUCCESS) {
+    return false;
+  }
+
+  for (const IP_ADAPTER_ADDRESSES* adapter =
+           reinterpret_cast<const IP_ADAPTER_ADDRESSES*>(buffer.data());
+       adapter != nullptr; adapter = adapter->Next) {
+    if (adapter->FriendlyName != nullptr &&
+        _wcsicmp(adapter->FriendlyName, target_name.c_str()) == 0 &&
+        adapter->OperStatus == IfOperStatusUp) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool ResolveDefaultOutboundInterfaceUtf8(std::string* name_out) {
+  IN_ADDR dest_addr{};
+  if (InetPtonA(AF_INET, "1.1.1.1", &dest_addr) != 1) {
+    return false;
+  }
+
+  DWORD best_if_index = 0;
+  if (GetBestInterface(dest_addr.S_un.S_addr, &best_if_index) != NO_ERROR) {
+    return false;
+  }
+
+  ULONG buffer_size = 16 * 1024;
+  std::vector<uint8_t> buffer(buffer_size);
+  ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST |
+                GAA_FLAG_SKIP_DNS_SERVER;
+
+  ULONG status = GetAdaptersAddresses(
+      AF_INET, flags, nullptr,
+      reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data()), &buffer_size);
+  if (status == ERROR_BUFFER_OVERFLOW) {
+    buffer.resize(buffer_size);
+    status = GetAdaptersAddresses(
+        AF_INET, flags, nullptr,
+        reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data()), &buffer_size);
+  }
+  if (status != ERROR_SUCCESS) {
+    return false;
+  }
+
+  for (const IP_ADAPTER_ADDRESSES* adapter =
+           reinterpret_cast<const IP_ADAPTER_ADDRESSES*>(buffer.data());
+       adapter != nullptr; adapter = adapter->Next) {
+    if (adapter->IfIndex == best_if_index &&
+        adapter->FriendlyName != nullptr &&
+        _wcsicmp(adapter->FriendlyName, kTunInterfaceName) != 0) {
+      return WideToUtf8(std::wstring(adapter->FriendlyName), name_out);
+    }
+  }
+  return false;
 }
 
 }  // namespace
@@ -293,10 +530,28 @@ ElarabyPlatformChannels::ElarabyPlatformChannels(
                  result) {
         HandleSystemProxyCall(call, std::move(result));
       });
+
+  windows_vpn_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          engine->messenger(), kWindowsVpnChannelName,
+          &flutter::StandardMethodCodec::GetInstance());
+  windows_vpn_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        HandleWindowsVpnCall(call, std::move(result));
+      });
 }
 
 ElarabyPlatformChannels::~ElarabyPlatformChannels() {
-  RestoreSystemProxyIfActive();
+  RestoreSystemProxyIfActive(/*sync_notify=*/true);
+  if (xray_job_handle_ != nullptr) {
+    CloseHandle(xray_job_handle_);
+    xray_job_handle_ = nullptr;
+  }
+  if (windows_vpn_channel_) {
+    windows_vpn_channel_->SetMethodCallHandler(nullptr);
+  }
   if (system_proxy_channel_) {
     system_proxy_channel_->SetMethodCallHandler(nullptr);
   }
@@ -377,7 +632,7 @@ void ElarabyPlatformChannels::HandleSystemProxyCall(
     const flutter::MethodCall<flutter::EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   if (call.method_name() == kMethodDisableProxy) {
-    if (!RestoreSystemProxyIfActive()) {
+    if (!RestoreSystemProxyIfActive(/*sync_notify=*/false)) {
       result->Error(kErrorSystemProxyFailed, "");
       return;
     }
@@ -432,6 +687,74 @@ void ElarabyPlatformChannels::HandleSystemProxyCall(
   result->NotImplemented();
 }
 
+void ElarabyPlatformChannels::HandleWindowsVpnCall(
+    const flutter::MethodCall<flutter::EncodableValue>& call,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  if (call.method_name() == kMethodIsRunningAsAdmin) {
+    result->Success(flutter::EncodableValue(IsProcessElevatedAdmin()));
+    return;
+  }
+
+  if (call.method_name() == kMethodRelaunchAsAdmin) {
+    result->Success(flutter::EncodableValue(RelaunchCurrentExecutableAsAdmin()));
+    return;
+  }
+
+  if (call.method_name() == kMethodAttachProcessToJob) {
+    const auto* args = call.arguments();
+    const auto* pid = args != nullptr ? std::get_if<int32_t>(args) : nullptr;
+    if (pid == nullptr || *pid <= 0) {
+      result->Error(kErrorInvalidVpnArgs, "");
+      return;
+    }
+    result->Success(
+        flutter::EncodableValue(AttachProcessToJob(static_cast<uint32_t>(*pid))));
+    return;
+  }
+
+  if (call.method_name() == kMethodHasNetworkInterface) {
+    const auto* args = call.arguments();
+    const auto* name = args != nullptr ? std::get_if<std::string>(args) : nullptr;
+    if (name == nullptr || name->empty()) {
+      result->Error(kErrorInvalidVpnArgs, "");
+      return;
+    }
+    std::wstring wide_name;
+    if (!Utf8ToWide(*name, &wide_name)) {
+      result->Error(kErrorInvalidVpnArgs, "");
+      return;
+    }
+    result->Success(
+        flutter::EncodableValue(HasActiveNetworkInterfaceByName(wide_name)));
+    return;
+  }
+
+  if (call.method_name() == kMethodGetDefaultOutboundInterface) {
+    std::string iface_name;
+    if (ResolveDefaultOutboundInterfaceUtf8(&iface_name)) {
+      result->Success(flutter::EncodableValue(iface_name));
+    } else {
+      result->Success();
+    }
+    return;
+  }
+
+  if (call.method_name() == kMethodIsLocalPortListening) {
+    const auto* args = call.arguments();
+    const auto* port = args != nullptr ? std::get_if<int32_t>(args) : nullptr;
+    if (port == nullptr || *port < 1 || *port > 65535) {
+      result->Error(kErrorInvalidVpnArgs, "");
+      return;
+    }
+    result->Success(
+        flutter::EncodableValue(
+            IsLocalTcpPortListening(static_cast<uint16_t>(*port))));
+    return;
+  }
+
+  result->NotImplemented();
+}
+
 bool ElarabyPlatformChannels::EnableSystemProxy(
     const std::wstring& proxy_server) {
   HKEY key = nullptr;
@@ -467,7 +790,7 @@ bool ElarabyPlatformChannels::EnableSystemProxy(
   return true;
 }
 
-bool ElarabyPlatformChannels::RestoreSystemProxyIfActive() {
+bool ElarabyPlatformChannels::RestoreSystemProxyIfActive(bool sync_notify) {
   if (!proxy_applied_by_app_) {
     return true;
   }
@@ -509,6 +832,46 @@ bool ElarabyPlatformChannels::RestoreSystemProxyIfActive() {
 
   proxy_applied_by_app_ = false;
   saved_proxy_state_ = SavedProxyState{};
-  NotifySystemProxyChangedAsync();
+  if (sync_notify) {
+    NotifySystemProxyChangedSync();
+  } else {
+    NotifySystemProxyChangedAsync();
+  }
   return ok;
+}
+
+bool ElarabyPlatformChannels::EnsureJobObject() {
+  if (xray_job_handle_ != nullptr) {
+    return true;
+  }
+
+  HANDLE job = CreateJobObjectW(nullptr, nullptr);
+  if (job == nullptr) {
+    return false;
+  }
+
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION info{};
+  info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+  if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info,
+                               sizeof(info))) {
+    CloseHandle(job);
+    return false;
+  }
+
+  xray_job_handle_ = job;
+  return true;
+}
+
+bool ElarabyPlatformChannels::AttachProcessToJob(uint32_t pid) {
+  if (!EnsureJobObject()) {
+    return false;
+  }
+  HANDLE process = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE,
+                               static_cast<DWORD>(pid));
+  if (process == nullptr) {
+    return false;
+  }
+  const BOOL assigned = AssignProcessToJobObject(xray_job_handle_, process);
+  CloseHandle(process);
+  return assigned != FALSE;
 }

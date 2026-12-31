@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:elaraby_engine/models/models.dart';
+import 'package:elaraby_engine/runtime/runtime.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/elaraby_app_controller.dart';
@@ -29,6 +31,7 @@ class HomeScreen extends StatefulWidget {
   });
 
   static const Key statusLabelKey = Key('home_status_label');
+  static const Key windowsModeSwitcherKey = Key('home_windows_mode_switcher');
   static const Key connectionDurationKey = Key('home_connection_duration');
   static const Key connectButtonKey = Key('home_connect_button');
   static const Key errorBannerKey = Key('home_error_banner');
@@ -170,6 +173,41 @@ class _HomeScreenState extends State<HomeScreen> {
         status == EngineConnectionStatus.error) {
       await widget.controller.connect();
     }
+  }
+
+  Future<void> _handleSelectWindowsMode(WindowsConnectionMode mode) async {
+    if (mode == widget.controller.windowsConnectionMode) return;
+
+    if (mode == WindowsConnectionMode.tun && !widget.controller.isWindowsAdmin) {
+      final l10n = AppLocalizations.of(context)!;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (BuildContext dialogContext) {
+          return AlertDialog(
+            title: Text(l10n.windowsTunAdminTitle),
+            content: Text(l10n.windowsTunAdminMessage),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: Text(l10n.actionCancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: Text(l10n.windowsTunRelaunchAction),
+              ),
+            ],
+          );
+        },
+      );
+      if (confirmed != true || !mounted) return;
+      final relaunched = await widget.controller.relaunchWindowsAsAdminForTun();
+      if (relaunched) {
+        exit(0);
+      }
+      return;
+    }
+
+    await widget.controller.setWindowsConnectionMode(mode);
   }
 
   void _handleDismissError() {
@@ -372,6 +410,57 @@ class _HomeScreenState extends State<HomeScreen> {
         final isWideLayout = viewportWidth >= 920;
         final showInlineAppBar = viewportWidth < 920;
 
+        final Widget? windowsModeSwitcher =
+            widget.controller.supportsWindowsConnectionMode
+            ? Center(
+                child: SegmentedButton<WindowsConnectionMode>(
+                  key: HomeScreen.windowsModeSwitcherKey,
+                  showSelectedIcon: false,
+                  style: SegmentedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    selectedBackgroundColor: tokens.accent.withAlpha(
+                      tokens.isDark ? 44 : 28,
+                    ),
+                    selectedForegroundColor: tokens.isDark
+                        ? const Color(0xFF93C5FD)
+                        : tokens.accent,
+                    backgroundColor: tokens.elevatedSurface.withAlpha(
+                      tokens.isDark ? 175 : 255,
+                    ),
+                    foregroundColor: colorScheme.onSurfaceVariant,
+                    side: BorderSide(color: tokens.subtleBorder, width: 1),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                  ),
+                  segments: const <ButtonSegment<WindowsConnectionMode>>[
+                    ButtonSegment<WindowsConnectionMode>(
+                      value: WindowsConnectionMode.systemProxy,
+                      label: Text('System Proxy'),
+                    ),
+                    ButtonSegment<WindowsConnectionMode>(
+                      value: WindowsConnectionMode.tun,
+                      label: Text('TUN'),
+                      icon: Icon(Icons.admin_panel_settings_outlined, size: 15),
+                    ),
+                  ],
+                  selected: <WindowsConnectionMode>{
+                    widget.controller.windowsConnectionMode,
+                  },
+                  onSelectionChanged: isTransitioning
+                      ? null
+                      : (Set<WindowsConnectionMode> selection) {
+                          if (selection.isNotEmpty) {
+                            unawaited(
+                              _handleSelectWindowsMode(selection.first),
+                            );
+                          }
+                        },
+                ),
+              )
+            : null;
+
         final primaryColumnChildren = <Widget>[
           if (errorMessage != null) ...<Widget>[
             _HomeErrorBanner(
@@ -566,18 +655,32 @@ class _HomeScreenState extends State<HomeScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1120),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+                padding: const EdgeInsets.fromLTRB(24, 18, 24, 24),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     Expanded(
                       flex: 5,
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: primaryColumnChildren,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          if (windowsModeSwitcher != null) ...<Widget>[
+                            SizedBox(height: 40, child: windowsModeSwitcher),
+                            const SizedBox(height: 8),
+                          ],
+                          Expanded(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.only(
+                                top: 12,
+                                bottom: 16,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: primaryColumnChildren,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: 28),
@@ -594,6 +697,10 @@ class _HomeScreenState extends State<HomeScreen> {
           final listView = ListView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
             children: <Widget>[
+              if (windowsModeSwitcher != null) ...<Widget>[
+                windowsModeSwitcher,
+                const SizedBox(height: 14),
+              ],
               ...primaryColumnChildren,
               if (quickServersSection != null) ...<Widget>[
                 const SizedBox(height: 24),
@@ -887,6 +994,7 @@ class _QuickServersSection extends StatelessWidget {
     );
 
     if (scrollableList) {
+      final tokens = ElarabyVisualTokens.of(context);
       return Column(
         key: HomeScreen.serversSectionKey,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -896,20 +1004,15 @@ class _QuickServersSection extends StatelessWidget {
           Expanded(
             child: Card(
               clipBehavior: Clip.antiAlias,
-              child: ListView.separated(
-                padding: EdgeInsets.zero,
-                itemCount: profiles.length,
-                separatorBuilder: (BuildContext context, int index) =>
-                    const Divider(height: 1),
-                itemBuilder: (BuildContext context, int index) {
-                  final profile = profiles[index];
-                  return _QuickServerRow(
-                    profile: profile,
-                    isActive: profile.id == activeProfileId,
-                    latency: latencyForProfile(profile.id),
-                    onTap: () => onSelectProfile(profile),
-                  );
-                },
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(color: tokens.subtleBorder, width: 1),
+              ),
+              child: _ScrollableQuickServersList(
+                profiles: profiles,
+                activeProfileId: activeProfileId,
+                latencyForProfile: latencyForProfile,
+                onSelectProfile: onSelectProfile,
               ),
             ),
           ),
@@ -940,6 +1043,72 @@ class _QuickServersSection extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ScrollableQuickServersList extends StatefulWidget {
+  const _ScrollableQuickServersList({
+    required this.profiles,
+    required this.activeProfileId,
+    required this.latencyForProfile,
+    required this.onSelectProfile,
+  });
+
+  final List<Profile> profiles;
+  final String? activeProfileId;
+  final ServerLatencyResult Function(String profileId) latencyForProfile;
+  final ValueChanged<Profile> onSelectProfile;
+
+  @override
+  State<_ScrollableQuickServersList> createState() =>
+      _ScrollableQuickServersListState();
+}
+
+class _ScrollableQuickServersListState
+    extends State<_ScrollableQuickServersList> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ShaderMask(
+      shaderCallback: (Rect bounds) {
+        return const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[Colors.white, Colors.white, Colors.transparent],
+          stops: <double>[0.0, 0.92, 1.0],
+        ).createShader(bounds);
+      },
+      blendMode: BlendMode.dstIn,
+      child: Scrollbar(
+        controller: _scrollController,
+        thumbVisibility: true,
+        radius: const Radius.circular(999),
+        thickness: 4,
+        child: ListView.separated(
+          controller: _scrollController,
+          padding: const EdgeInsets.only(bottom: 16),
+          itemCount: widget.profiles.length,
+          separatorBuilder: (BuildContext context, int index) =>
+              const Divider(height: 1),
+          itemBuilder: (BuildContext context, int index) {
+            final profile = widget.profiles[index];
+            return _QuickServerRow(
+              profile: profile,
+              isActive: profile.id == widget.activeProfileId,
+              latency: widget.latencyForProfile(profile.id),
+              onTap: () => widget.onSelectProfile(profile),
+            );
+          },
+        ),
+      ),
     );
   }
 }

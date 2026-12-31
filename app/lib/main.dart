@@ -36,6 +36,14 @@ void registerThirdPartyLicenses() {
         'Source: https://github.com/XTLS/Xray-core\n'
         'Distributed under the terms of the Mozilla Public License 2.0.',
       ),
+      LicenseEntryWithLineBreaks(
+        <String>['Wintun'],
+        'GNU General Public License Version 2.0 (GPL-2.0)\n\n'
+        'ELARABY VPN bundles the official signed Wintun driver (v0.14.1, '
+        'amd64) by WireGuard LLC for Windows TUN mode.\n'
+        'Source: https://www.wintun.net/\n'
+        'Distributed under the terms of the GNU General Public License v2.0.',
+      ),
     ]);
   });
 }

@@ -158,5 +158,8 @@
   "homeSubscriptionDaysLeft": "Осталось дней",
   "homeSubscriptionExpired": "Истекла",
   "homeSubscriptionUsageUnavailable": "Данные об использовании не предоставлены провайдером",
-  "homeSubscriptionUnlimited": "Безлимит"
+  "homeSubscriptionUnlimited": "Безлимит",
+  "windowsTunAdminTitle": "Требуются права администратора",
+  "windowsTunAdminMessage": "Режим TUN направляет весь трафик устройства и требует запуска ELARABY VPN от имени администратора. Перезапустить сейчас?",
+  "windowsTunRelaunchAction": "Перезапустить"
 }

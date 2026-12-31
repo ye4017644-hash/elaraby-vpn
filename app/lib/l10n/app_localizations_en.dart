@@ -398,4 +398,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeSubscriptionUnlimited => 'Unlimited';
+
+  @override
+  String get windowsTunAdminTitle => 'Administrator privileges required';
+
+  @override
+  String get windowsTunAdminMessage =>
+      'TUN mode routes all device traffic and requires running ELARABY VPN as Administrator. Relaunch as Administrator now?';
+
+  @override
+  String get windowsTunRelaunchAction => 'Relaunch as Admin';
 }

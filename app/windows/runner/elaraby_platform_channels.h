@@ -1,6 +1,11 @@
 #ifndef RUNNER_ELARABY_PLATFORM_CHANNELS_H_
 #define RUNNER_ELARABY_PLATFORM_CHANNELS_H_
 
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+
 #include <flutter/flutter_engine.h>
 #include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
@@ -16,6 +21,9 @@
 // - com.elaraby.vpn/system_proxy: enables/restores per-user Windows System
 //   Proxy settings (HKCU Internet Settings + WinINet refresh), automatically
 //   restoring the previous settings when the window closes.
+// - com.elaraby.vpn/windows_vpn: admin elevation checks/relaunch, Windows Job
+//   Object (JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE) for xray.exe crash safety, and
+//   real network adapter queries for TUN readiness and loop prevention.
 //
 // Security invariants:
 // - Zero console/file logging and zero raw Win32 error text emission.
@@ -50,8 +58,14 @@ class ElarabyPlatformChannels {
       const flutter::MethodCall<flutter::EncodableValue>& call,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
 
+  void HandleWindowsVpnCall(
+      const flutter::MethodCall<flutter::EncodableValue>& call,
+      std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
+
   bool EnableSystemProxy(const std::wstring& proxy_server);
-  bool RestoreSystemProxyIfActive();
+  bool RestoreSystemProxyIfActive(bool sync_notify);
+  bool EnsureJobObject();
+  bool AttachProcessToJob(uint32_t pid);
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       storage_channel_;
@@ -59,7 +73,10 @@ class ElarabyPlatformChannels {
       dpapi_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       system_proxy_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      windows_vpn_channel_;
 
+  HANDLE xray_job_handle_ = nullptr;
   bool proxy_applied_by_app_ = false;
   SavedProxyState saved_proxy_state_{};
 };

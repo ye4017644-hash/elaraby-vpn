@@ -1,0 +1,8 @@
+# Copy this file to app/android/key.properties (ignored by git) and fill in your
+# own values. Keep the keystore file strictly OUTSIDE this repository.
+#
+# Use forward slashes (/) or escaped backslashes (\\) on Windows.
+storeFile=C:/Users/admin/.elaraby-signing/elaraby-release.jks
+keyAlias=elaraby-release
+storePassword=CHANGE_ME_STRONG_STORE_PASSWORD
+keyPassword=CHANGE_ME_STRONG_KEY_PASSWORD

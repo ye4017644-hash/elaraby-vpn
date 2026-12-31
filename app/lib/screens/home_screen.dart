@@ -10,6 +10,7 @@ import '../theme/elaraby_theme.dart';
 import '../widgets/elaraby_logo.dart';
 import '../widgets/latency_badge.dart';
 import '../widgets/ltr_text.dart';
+import '../widgets/new_year_sparkle_ring.dart';
 import '../widgets/protocol_summary.dart';
 import '../widgets/smart_import_sheet.dart';
 
@@ -23,6 +24,7 @@ class HomeScreen extends StatefulWidget {
     required this.controller,
     this.onOpenProfiles,
     this.readClipboard,
+    this.clock,
   });
 
   static const Key statusLabelKey = Key('home_status_label');
@@ -46,6 +48,7 @@ class HomeScreen extends StatefulWidget {
   final ElarabyAppController controller;
   final VoidCallback? onOpenProfiles;
   final Future<String?> Function()? readClipboard;
+  final DateTime Function()? clock;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -444,100 +447,104 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                   const SizedBox(height: 28),
                   Center(
-                    child: Listener(
-                      onPointerDown: canTapPrimary
-                          ? (_) => _setPrimaryPressed(true)
-                          : null,
-                      onPointerUp: (_) => _setPrimaryPressed(false),
-                      onPointerCancel: (_) => _setPrimaryPressed(false),
-                      child: AnimatedScale(
-                        scale: _isPrimaryPressed && canTapPrimary ? 0.96 : 1.0,
-                        duration: const Duration(milliseconds: 140),
-                        curve: Curves.easeOutCubic,
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 420),
-                          curve: Curves.easeInOutCubic,
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: glowColor.withAlpha(
-                                isConnected ? 185 : (canTapPrimary ? 95 : 40),
+                    child: NewYearSparkleRing(
+                      active: isConnected,
+                      clock: widget.clock,
+                      child: Listener(
+                        onPointerDown: canTapPrimary
+                            ? (_) => _setPrimaryPressed(true)
+                            : null,
+                        onPointerUp: (_) => _setPrimaryPressed(false),
+                        onPointerCancel: (_) => _setPrimaryPressed(false),
+                        child: AnimatedScale(
+                          scale: _isPrimaryPressed && canTapPrimary ? 0.96 : 1.0,
+                          duration: const Duration(milliseconds: 140),
+                          curve: Curves.easeOutCubic,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 420),
+                            curve: Curves.easeInOutCubic,
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: glowColor.withAlpha(
+                                  isConnected ? 185 : (canTapPrimary ? 95 : 40),
+                                ),
+                                width: isConnected ? 2.0 : 1.5,
                               ),
-                              width: isConnected ? 2.0 : 1.5,
+                              boxShadow: buttonShadows,
                             ),
-                            boxShadow: buttonShadows,
-                          ),
-                          child: SizedBox(
-                            width: 196,
-                            height: 196,
-                            child: FilledButton(
-                              key: HomeScreen.connectButtonKey,
-                              onPressed: canTapPrimary
-                                  ? _handlePrimaryAction
-                                  : null,
-                              style: FilledButton.styleFrom(
-                                shape: const CircleBorder(),
-                                backgroundColor: isConnected
-                                    ? disconnectBg
-                                    : colorScheme.primary,
-                                foregroundColor: isConnected
-                                    ? disconnectFg
-                                    : colorScheme.onPrimary,
-                                padding: const EdgeInsets.all(20),
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 280),
-                                    transitionBuilder:
-                                        _smoothSwitcherTransition,
-                                    child: isTransitioning
-                                        ? SizedBox(
-                                            key: const ValueKey<String>(
-                                              'home_primary_spinner',
+                            child: SizedBox(
+                              width: 196,
+                              height: 196,
+                              child: FilledButton(
+                                key: HomeScreen.connectButtonKey,
+                                onPressed: canTapPrimary
+                                    ? _handlePrimaryAction
+                                    : null,
+                                style: FilledButton.styleFrom(
+                                  shape: const CircleBorder(),
+                                  backgroundColor: isConnected
+                                      ? disconnectBg
+                                      : colorScheme.primary,
+                                  foregroundColor: isConnected
+                                      ? disconnectFg
+                                      : colorScheme.onPrimary,
+                                  padding: const EdgeInsets.all(20),
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    AnimatedSwitcher(
+                                      duration: const Duration(milliseconds: 280),
+                                      transitionBuilder:
+                                          _smoothSwitcherTransition,
+                                      child: isTransitioning
+                                          ? SizedBox(
+                                              key: const ValueKey<String>(
+                                                'home_primary_spinner',
+                                              ),
+                                              width: 36,
+                                              height: 36,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 3,
+                                                color:
+                                                    colorScheme.onSurfaceVariant,
+                                              ),
+                                            )
+                                          : Icon(
+                                              Icons.power_settings_new_rounded,
+                                              key: ValueKey<bool>(isConnected),
+                                              size: 44,
+                                              color: canTapPrimary
+                                                  ? (isConnected
+                                                        ? disconnectFg
+                                                        : colorScheme.onPrimary)
+                                                  : colorScheme.onSurfaceVariant,
                                             ),
-                                            width: 36,
-                                            height: 36,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 3,
-                                              color:
-                                                  colorScheme.onSurfaceVariant,
-                                            ),
-                                          )
-                                        : Icon(
-                                            Icons.power_settings_new_rounded,
-                                            key: ValueKey<bool>(isConnected),
-                                            size: 44,
-                                            color: canTapPrimary
-                                                ? (isConnected
-                                                      ? disconnectFg
-                                                      : colorScheme.onPrimary)
-                                                : colorScheme.onSurfaceVariant,
-                                          ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 260),
-                                    transitionBuilder:
-                                        _smoothSwitcherTransition,
-                                    child: Text(
-                                      primaryButtonLabel,
-                                      key: ValueKey<String>(primaryButtonLabel),
-                                      textAlign: TextAlign.center,
-                                      style: theme.textTheme.titleMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w600,
-                                            color: canTapPrimary
-                                                ? (isConnected
-                                                      ? disconnectFg
-                                                      : colorScheme.onPrimary)
-                                                : colorScheme.onSurfaceVariant,
-                                          ),
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(height: 12),
+                                    AnimatedSwitcher(
+                                      duration: const Duration(milliseconds: 260),
+                                      transitionBuilder:
+                                          _smoothSwitcherTransition,
+                                      child: Text(
+                                        primaryButtonLabel,
+                                        key: ValueKey<String>(primaryButtonLabel),
+                                        textAlign: TextAlign.center,
+                                        style: theme.textTheme.titleMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                              color: canTapPrimary
+                                                  ? (isConnected
+                                                        ? disconnectFg
+                                                        : colorScheme.onPrimary)
+                                                  : colorScheme.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),

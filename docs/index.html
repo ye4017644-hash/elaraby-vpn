@@ -727,6 +727,45 @@
       font-size: 0.93rem;
     }
 
+    /* Demo Video Showcase */
+    .video-shell {
+      max-width: 960px;
+      margin-inline: auto;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-xl);
+      padding: 14px;
+      box-shadow: 0 28px 72px rgba(0, 0, 0, 0.52);
+    }
+
+    .video-frame {
+      position: relative;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #060B15;
+      aspect-ratio: 16 / 9;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .video-frame video {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+      background: #060B15;
+    }
+
+    .video-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 8px 4px;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+    }
+
     /* Upgraded Gallery: Desktop Feature + 4-Screen Android Story */
     .desktop-showcase {
       background: var(--surface);
@@ -1333,6 +1372,7 @@
 
       <nav class="nav-links" aria-label="Main navigation">
         <a href="#about" data-i18n="navAbout">الفكرة</a>
+        <a href="#demo" data-i18n="navDemo">فيديو العرض</a>
         <a href="#features" data-i18n="navFeatures">المميزات</a>
         <a href="#screenshots" data-i18n="navShots">صور البرنامج</a>
         <a href="#start" data-i18n="navStart">خطوات البدء</a>
@@ -1565,6 +1605,29 @@
             <h3 data-i18n="f6Title">واجهة هادية بـ 3 لغات</h3>
             <p data-i18n="f6Desc">متاح بالعربي والإنجليزي والروسي، مع مظهر داكن وفاتح وهوية ELARABY الهادية بدون زحمة.</p>
           </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Demo Video -->
+    <section id="demo">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="section-kicker" data-i18n="demoKicker">شوف التطبيق وهو شغال</span>
+          <h2 data-i18n="demoTitle">عرض عملي قصير على أندرويد وويندوز</h2>
+          <p data-i18n="demoSub">عرض قصير من الاستخدام الحقيقي: الاتصال، العداد الفعلي، اللغات والخصوصية، ووضع System Proxy وTUN على ويندوز.</p>
+        </div>
+
+        <div class="video-shell reveal">
+          <div class="video-frame">
+            <video controls playsinline preload="metadata" poster="assets/demo-poster.jpg">
+              <source src="assets/demo.mp4" type="video/mp4" />
+            </video>
+          </div>
+          <div class="video-meta">
+            <span data-i18n="demoCaption">تسجيل حقيقي من النسخة v0.1.0 مع إخفاء أسماء وعناوين السيرفرات الخاصة.</span>
+            <span class="platform-pill blue">HD 720p • MP4</span>
+          </div>
         </div>
       </div>
     </section>
@@ -1828,6 +1891,7 @@
           dir: 'rtl',
           pageTitle: 'ELARABY VPN v0.1.0: عميل VPN مفتوح المصدر',
           navAbout: 'الفكرة',
+          navDemo: 'فيديو العرض',
           navFeatures: 'المميزات',
           navShots: 'صور البرنامج',
           navStart: 'خطوات البدء',
@@ -1865,6 +1929,10 @@
           f5Desc: 'كل اشتراكاتك وروابطك محفوظة مشفّرة بـ AES-256-GCM بحماية Android Keystore أو Windows DPAPI.',
           f6Title: 'واجهة بـ 3 لغات',
           f6Desc: 'متاح بالعربي والإنجليزي والروسي، مع مظهر داكن وفاتح وهوية ELARABY الهادية.',
+          demoKicker: 'شوف التطبيق وهو شغال',
+          demoTitle: 'عرض عملي قصير على أندرويد وويندوز',
+          demoSub: 'عرض قصير من الاستخدام الحقيقي: الاتصال، العداد الفعلي، اللغات والخصوصية، ووضع System Proxy وTUN على ويندوز.',
+          demoCaption: 'تسجيل حقيقي من النسخة v0.1.0 مع إخفاء أسماء وعناوين السيرفرات الخاصة.',
           shotsKicker: 'صور من التطبيق',
           shotsTitle: 'نفس الواجهة على ويندوز وأندرويد',
           shotsSub: 'لقطات حقيقية من النسخة v0.1.0. اضغط على أي صورة للتكبير والتنقّل بينها.',
@@ -1923,6 +1991,7 @@
           dir: 'ltr',
           pageTitle: 'ELARABY VPN v0.1.0: Open-Source Xray VPN Client',
           navAbout: 'Concept',
+          navDemo: 'Demo Video',
           navFeatures: 'Features',
           navShots: 'Screenshots',
           navStart: 'Get Started',
@@ -1960,6 +2029,10 @@
           f5Desc: 'Profiles and links are stored locally with AES-256-GCM, protected by Android Keystore or Windows DPAPI.',
           f6Title: '3 languages and themes',
           f6Desc: 'Available in Arabic, English, and Russian with Dark and Light themes.',
+          demoKicker: 'Watch It In Action',
+          demoTitle: 'Short real demo on Android and Windows',
+          demoSub: 'Real usage in action: one-tap connect, live timer, 3 languages and privacy settings, plus Windows System Proxy and TUN.',
+          demoCaption: 'Recorded directly from v0.1.0 with personal server names and addresses blurred.',
           shotsKicker: 'Screenshots',
           shotsTitle: 'Consistent layout on Windows and Android',
           shotsSub: 'Real screenshots from v0.1.0. Click any image to zoom and browse.',
@@ -2018,6 +2091,7 @@
           dir: 'ltr',
           pageTitle: 'ELARABY VPN v0.1.0: VPN-клиент с открытым исходным кодом',
           navAbout: 'О проекте',
+          navDemo: 'Видео',
           navFeatures: 'Возможности',
           navShots: 'Скриншоты',
           navStart: 'Как начать',
@@ -2055,6 +2129,10 @@
           f5Desc: 'Все профили хранятся локально в зашифрованном виде AES-256-GCM под защитой Android Keystore или Windows DPAPI.',
           f6Title: '3 языка и две темы',
           f6Desc: 'Поддержка арабского, английского и русского языков, тёмная и светлая темы.',
+          demoKicker: 'Приложение в работе',
+          demoTitle: 'Короткий обзор на Android и Windows',
+          demoSub: 'Реальная работа приложения: подключение, таймер сессии, языки и приватность, а также System Proxy и TUN на Windows.',
+          demoCaption: 'Реальная запись версии v0.1.0 со скрытыми названиями и адресами личных серверов.',
           shotsKicker: 'Скриншоты',
           shotsTitle: 'Единый интерфейс на Windows и Android',
           shotsSub: 'Реальные скриншоты версии v0.1.0. Нажмите на любой экран для увеличения и просмотра.',

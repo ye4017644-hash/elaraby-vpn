@@ -33,9 +33,11 @@ class LatencyBadge extends StatelessWidget {
         final ms = result.latencyMs;
         if (ms == null) {
           return _BadgeChip(
-            label: '—',
-            backgroundColor: colorScheme.errorContainer.withValues(alpha: 0.6),
-            foregroundColor: colorScheme.error,
+            label: '--',
+            backgroundColor: Colors.transparent,
+            foregroundColor: colorScheme.onSurfaceVariant.withValues(
+              alpha: 0.65,
+            ),
           );
         }
         final Color accent;
@@ -54,9 +56,9 @@ class LatencyBadge extends StatelessWidget {
 
       case ServerLatencyStatus.unreachable:
         return _BadgeChip(
-          label: '—',
-          backgroundColor: colorScheme.errorContainer.withValues(alpha: 0.6),
-          foregroundColor: colorScheme.error,
+          label: '--',
+          backgroundColor: Colors.transparent,
+          foregroundColor: colorScheme.onSurfaceVariant.withValues(alpha: 0.65),
         );
 
       case ServerLatencyStatus.notApplicable:

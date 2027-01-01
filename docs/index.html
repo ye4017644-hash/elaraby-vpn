@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="ELARABY VPN v0.1.0 — عميل VPN مفتوح المصدر لأندرويد وويندوز بنواة Xray-core. يشغّل اشتراكك إنت، من غير سيرفرات من عندنا، ومن غير إعلانات ولا تتبع." />
+  <meta name="description" content="ELARABY VPN v0.1.0: عميل VPN مفتوح المصدر لأندرويد وويندوز بنواة Xray-core. يشغّل اشتراكك الخاص بدون سيرفرات مدمجة وبدون إعلانات أو تتبع." />
   <meta name="theme-color" content="#060B15" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://ye4017644-hash.github.io/elaraby-vpn/" />
-  <meta property="og:title" content="ELARABY VPN v0.1.0 — عميل VPN نظيف ومفتوح المصدر" />
+  <meta property="og:title" content="ELARABY VPN v0.1.0: عميل VPN مفتوح المصدر" />
   <meta property="og:description" content="عميل VPN مفتوح المصدر لأندرويد وويندوز بنواة Xray-core. بدون سيرفرات، بدون إعلانات، وبدون تتبع." />
   <meta property="og:image" content="https://ye4017644-hash.github.io/elaraby-vpn/assets/og-logo.png" />
   <meta property="og:image:type" content="image/png" />
@@ -15,7 +15,7 @@
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://ye4017644-hash.github.io/elaraby-vpn/assets/og-logo.png" />
-  <title>ELARABY VPN v0.1.0 — عميل VPN نظيف ومفتوح المصدر</title>
+  <title>ELARABY VPN v0.1.0: عميل VPN مفتوح المصدر</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338BDF8'/%3E%3Cstop offset='1' stop-color='%232563EB'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='14' y='14' width='36' height='36' fill='url(%23g)'/%3E%3Crect x='14' y='14' width='36' height='36' transform='rotate(45 32 32)' fill='url(%23g)'/%3E%3Cpolygon points='32,20 40.5,23.5 44,32 40.5,40.5 32,44 23.5,40.5 20,32 23.5,23.5' fill='%23060B15'/%3E%3Ccircle cx='32' cy='32' r='4.2' fill='%23E0F2FE'/%3E%3C/svg%3E" />
   <style>
     :root {
@@ -959,6 +959,24 @@
       font-size: 0.90rem;
     }
 
+    .steps-tip {
+      margin-top: 20px;
+      padding: 16px 20px;
+      border-radius: var(--radius-md);
+      background: rgba(251, 191, 36, 0.08);
+      border: 1px solid rgba(251, 191, 36, 0.26);
+      color: var(--text-soft);
+      font-size: 0.92rem;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .steps-tip strong {
+      color: var(--gold);
+      white-space: nowrap;
+    }
+
     /* Privacy & Verification */
     .privacy-grid {
       display: grid;
@@ -1352,11 +1370,11 @@
 
           <p class="hero-story">
             <span class="gold-quote" data-i18n="heroQuote">«أول برنامج حقيقي ليا...»</span>
-            <span data-i18n="heroStory">عميل VPN هادي وصادق، يشغّل اشتراكك إنت بنواة Xray-core — من غير إعلانات، من غير تتبع، ومن غير أي أرقام وهمية.</span>
+            <span data-i18n="heroStory">عميل VPN بسيط وواضح يشغّل اشتراكك الخاص بنواة Xray-core، بدون إعلانات، بدون تتبع، وبدون أي أرقام وهمية.</span>
           </p>
 
           <p class="hero-sub" data-i18n="heroSub">
-            مبني بـ Flutter و Kotlin و C++ عشان يدّيك تجربة سريعة ونضيفة على موبايلك وجهازك الويندوز، وبياناتك تفضل مشفّرة على جهازك وبس.
+            مبني بـ Flutter وKotlin وC++ لأندرويد وويندوز، مع حفظ بياناتك مشفّرة على جهازك فقط.
           </p>
 
           <div class="hero-actions">
@@ -1421,10 +1439,10 @@
       <div class="container">
         <div class="truth-box reveal">
           <div class="section-head" style="margin-bottom: 0;">
-            <span class="section-kicker" data-i18n="aboutKicker">الفكرة بكل صراحة</span>
-            <h2 data-i18n="aboutTitle">البرنامج بيشغّل اشتراكك إنت — وبس</h2>
+            <span class="section-kicker" data-i18n="aboutKicker">الفكرة ببساطة</span>
+            <h2 data-i18n="aboutTitle">البرنامج يشغّل اشتراكك الخاص فقط</h2>
             <p data-i18n="aboutSub">
-              ELARABY VPN مش شركة VPN بتبيع باقات ولا بيجمع بياناتك. هو عميل (Client) مفتوح المصدر بتستورد فيه رابط اشتراكك أو سيرفرك الخاص، وهو يوصّلك بأمان وبسرعة وبشفافية كاملة.
+              ELARABY VPN ليس شركة VPN ولا يبيع باقات ولا يجمع بياناتك. هو تطبيق عميل (Client) مفتوح المصدر تستورد فيه رابط اشتراكك أو سيرفرك الخاص وتتصل مباشرة.
             </p>
           </div>
 
@@ -1459,7 +1477,7 @@
                 </svg>
               </div>
               <h3 data-i18n="truth3Title">حالة اتصال حقيقية 100%</h3>
-              <p data-i18n="truth3Desc">العداد، الـ Ping، وحالة الاتصال كلها أرقام حقيقية من نواة Xray-core — مفيش أي حالة اتصال وهمية.</p>
+              <p data-i18n="truth3Desc">العداد وسرعة الاستجابة (Ping) وحالة الاتصال كلها قيم حقيقية مباشرة من نواة Xray-core.</p>
             </div>
           </div>
         </div>
@@ -1482,8 +1500,8 @@
                 <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
               </svg>
             </div>
-            <h3 data-i18n="f1Title">نواة Xray-core القوية</h3>
-            <p data-i18n="f1Desc">يدعم روابط VLESS و VMess و Trojan مع Reality و TLS و WebSocket و gRPC على أندرويد وويندوز.</p>
+            <h3 data-i18n="f1Title">نواة Xray-core</h3>
+            <p data-i18n="f1Desc">يدعم روابط VLESS وVMess وTrojan وShadowsocks وHysteria2 مع Reality وTLS وWebSocket وgRPC على أندرويد وويندوز.</p>
           </article>
 
           <article class="feature-card reveal delay-2">
@@ -1551,9 +1569,9 @@
     <section id="screenshots">
       <div class="container">
         <div class="section-head reveal">
-          <span class="section-kicker" data-i18n="shotsKicker">جولة داخل التطبيق</span>
-          <h2 data-i18n="shotsTitle">كل شاشة معمولة بعناية على ويندوز وأندرويد</h2>
-          <p data-i18n="shotsSub">لقطات حقيقية من النسخة v0.1.0 — اضغط على أي صورة للتكبير والتنقّل بينها.</p>
+          <span class="section-kicker" data-i18n="shotsKicker">صور من التطبيق</span>
+          <h2 data-i18n="shotsTitle">نفس الواجهة على ويندوز وأندرويد</h2>
+          <p data-i18n="shotsSub">لقطات حقيقية من النسخة v0.1.0. اضغط على أي صورة للتكبير والتنقّل بينها.</p>
         </div>
 
         <!-- Featured Full-Width Windows Screenshot -->
@@ -1566,7 +1584,7 @@
                   <rect x="13" y="13" width="38" height="38" transform="rotate(45 32 32)" fill="#38BDF8" />
                   <circle cx="32" cy="32" r="10" fill="#0C1425" />
                 </svg>
-                <span>ELARABY VPN — Windows x64</span>
+                <span>ELARABY VPN (Windows x64)</span>
               </div>
               <div class="window-dots" aria-hidden="true">
                 <span></span><span></span><span></span>
@@ -1576,8 +1594,8 @@
           </div>
           <div class="desktop-caption">
             <div class="desktop-caption-text">
-              <h3 data-i18n="shotWinTitle">نسخة ويندوز — System Proxy و TUN في واجهة واحدة</h3>
-              <p data-i18n="shotWinDesc">تخطيط بعمودين للشاشات الواسعة، قائمة سيرفرات مع أعلام الدول والـ Ping الحي، واستهلاك الباقة في لمحة.</p>
+              <h3 data-i18n="shotWinTitle">نسخة ويندوز: System Proxy وTUN في واجهة واحدة</h3>
+              <p data-i18n="shotWinDesc">تخطيط بعمودين للشاشات الواسعة، قائمة سيرفرات مع الأعلام وسرعة الاستجابة، واستهلاك الباقة في نفس الشاشة.</p>
             </div>
             <div class="desktop-tags">
               <span class="platform-pill">Windows x64</span>
@@ -1678,6 +1696,11 @@
             <p data-i18n="st4Desc">بضغطة واحدة يتصل فعليًا، ومعاك العداد الحقيقي وإشعار مستمر للتحكم السريع.</p>
           </div>
         </div>
+
+        <div class="steps-tip reveal">
+          <strong data-i18n="tipLabel">ملاحظة:</strong>
+          <span data-i18n="tipBody">بعض مزودي الاشتراكات يحتاجون إرسال معرّف الجهاز. إذا ظهرت قائمة السيرفرات فارغة بعد الاستيراد، فعّل خيار «إرسال معرّف الجهاز مع الاشتراكات» من الإعدادات ثم أعد الاستيراد.</span>
+        </div>
       </div>
     </section>
 
@@ -1687,7 +1710,7 @@
         <div class="section-head reveal">
           <span class="section-kicker" data-i18n="privKicker">الخصوصية والأمان</span>
           <h2 data-i18n="privTitle">كود مفتوح تقدر تتأكد منه بنفسك</h2>
-          <p data-i18n="privSub">الخصوصية في ELARABY VPN مش كلام تسويق — الكود كله متاح على GitHub وبصمة التوقيع منشورة للتحقق.</p>
+          <p data-i18n="privSub">الكود بالكامل متاح على GitHub، وبصمة توقيع نسخة أندرويد منشورة للتحقق.</p>
         </div>
 
         <div class="privacy-grid">
@@ -1731,7 +1754,7 @@
             <circle cx="32" cy="32" r="4.4" fill="#E0F2FE" />
           </svg>
           <h2 data-i18n="ctaTitle">جرّب ELARABY VPN v0.1.0 دلوقتي</h2>
-          <p data-i18n="ctaSub">أندرويد وويندوز — مجاني، مفتوح المصدر، ومن غير أي تعقيد.</p>
+          <p data-i18n="ctaSub">لأندرويد وويندوز، مجاني ومفتوح المصدر.</p>
           <div class="cta-actions">
             <a class="btn btn-primary" href="https://github.com/ye4017644-hash/elaraby-vpn/releases/download/v0.1.0/ELARABY.VPN.apk" download="ELARABY.VPN.apk">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1751,7 +1774,7 @@
     <div class="container footer-inner">
       <div>
         <strong class="ltr" style="color: var(--text-main);">ELARABY VPN</strong>
-        <span> — v0.1.0 • </span>
+        <span> (v0.1.0) • </span>
         <span data-i18n="footerNote">مفتوح المصدر (GPL-3.0) • عميل فقط بدون سيرفرات أو لوج</span>
       </div>
       <div class="footer-links">
@@ -1790,92 +1813,94 @@
       var translations = {
         ar: {
           dir: 'rtl',
-          pageTitle: 'ELARABY VPN v0.1.0 — عميل VPN نظيف ومفتوح المصدر',
+          pageTitle: 'ELARABY VPN v0.1.0: عميل VPN مفتوح المصدر',
           navAbout: 'الفكرة',
           navFeatures: 'المميزات',
           navShots: 'صور البرنامج',
           navStart: 'خطوات البدء',
           navPrivacy: 'الخصوصية',
           navDownload: 'تنزيل v0.1.0',
-          heroBadge: 'الإصدار الأول v0.1.0 • أندرويد وويندوز • مفتوح المصدر',
+          heroBadge: 'الإصدار v0.1.0 • أندرويد وويندوز • مفتوح المصدر',
           heroQuote: '«أول برنامج حقيقي ليا...»',
-          heroStory: 'عميل VPN هادي وصادق، يشغّل اشتراكك إنت بنواة Xray-core — من غير إعلانات، من غير تتبع، ومن غير أي أرقام وهمية.',
-          heroSub: 'مبني بـ Flutter و Kotlin و C++ عشان يدّيك تجربة سريعة ونضيفة على موبايلك وجهازك الويندوز، وبياناتك تفضل مشفّرة على جهازك وبس.',
+          heroStory: 'عميل VPN بسيط وواضح يشغّل اشتراكك الخاص بنواة Xray-core، بدون إعلانات، بدون تتبع، وبدون أي أرقام وهمية.',
+          heroSub: 'مبني بـ Flutter وKotlin وC++ لأندرويد وويندوز، مع حفظ بياناتك مشفّرة على جهازك فقط.',
           heroDownload: 'تنزيل ELARABY VPN v0.1.0',
           heroGithub: 'استعرض الكود على GitHub',
           metaOpen: 'مجاني ومفتوح المصدر (GPL-3.0)',
           metaClean: 'بدون إعلانات أو تتبع',
-          aboutKicker: 'الفكرة بكل صراحة',
-          aboutTitle: 'البرنامج بيشغّل اشتراكك إنت — وبس',
-          aboutSub: 'ELARABY VPN مش شركة VPN بتبيع باقات ولا بيجمع بياناتك. هو عميل (Client) مفتوح المصدر بتستورد فيه رابط اشتراكك أو سيرفرك الخاص، وهو يوصّلك بأمان وبسرعة وبشفافية كاملة.',
+          aboutKicker: 'الفكرة ببساطة',
+          aboutTitle: 'البرنامج يشغّل اشتراكك الخاص فقط',
+          aboutSub: 'ELARABY VPN ليس شركة VPN ولا يبيع باقات ولا يجمع بياناتك. هو تطبيق عميل (Client) مفتوح المصدر تستورد فيه رابط اشتراكك أو سيرفرك الخاص وتتصل مباشرة.',
           truth1Title: 'مفيش سيرفرات من عندنا',
-          truth1Desc: 'إنت اللي بتتحكم في اشتراكك ورابطك. الترافيك بيمشي مباشرة من جهازك للسيرفر اللي إنت اخترته.',
+          truth1Desc: 'إنت اللي بتتحكم في اشتراكك ورابطك. الترافيك بيمشي مباشرة من جهازك للسيرفر اللي اخترته.',
           truth2Title: 'مفيش إعلانات ولا تتبع',
-          truth2Desc: 'مفيش أي SDK إعلانات، مفيش Analytics، ومفيش تسجيل للنشاط أو المواقع اللي بتزورها.',
+          truth2Desc: 'لا توجد مكتبات إعلانات ولا Analytics ولا تسجيل للنشاط أو المواقع التي تزورها.',
           truth3Title: 'حالة اتصال حقيقية 100%',
-          truth3Desc: 'العداد، الـ Ping، وحالة الاتصال كلها أرقام حقيقية من نواة Xray-core — مفيش أي حالة اتصال وهمية.',
+          truth3Desc: 'العداد وسرعة الاستجابة (Ping) وحالة الاتصال كلها قيم حقيقية مباشرة من نواة Xray-core.',
           featKicker: 'المميزات الأساسية',
-          featTitle: 'مصمّم عشان يشتغل معاك بهدوء ومن غير تعقيد',
-          featSub: 'كل تفصيلة في النسخة v0.1.0 معمولة عشان تكون عملية وواضحة من أول دقيقة استخدام.',
-          f1Title: 'نواة Xray-core القوية',
-          f1Desc: 'يدعم روابط VLESS و VMess و Trojan مع Reality و TLS و WebSocket و gRPC على أندرويد وويندوز.',
-          f2Title: 'أندرويد + ويندوز (Proxy و TUN)',
+          featTitle: 'بسيط وعملي من غير تعقيد',
+          featSub: 'أهم المزايا الموجودة فعلياً في النسخة v0.1.0 على أندرويد وويندوز.',
+          f1Title: 'نواة Xray-core',
+          f1Desc: 'يدعم روابط VLESS وVMess وTrojan وShadowsocks وHysteria2 مع Reality وTLS وWebSocket وgRPC على أندرويد وويندوز.',
+          f2Title: 'أندرويد وويندوز (Proxy وTUN)',
           f2Desc: 'على أندرويد عبر VpnService، وعلى ويندوز تختار بين System Proxy السريع أو وضع TUN الكامل لكل البرامج.',
           f3Title: 'تبديل فوري وإعادة اتصال تلقائي',
           f3Desc: 'اختر أي سيرفر تاني وإنت متصل وهينقل عليه تلقائيًا، مع فحص Ping حقيقي لكل السيرفرات بضغطة واحدة.',
-          f4Title: 'بيانات اشتراكك واضحة قدّامك',
-          f4Desc: 'يعرض الأيام المتبقية واستهلاكك من الباقة (أو اللانهائي ∞) مع شريط استهلاك هادي للباقات المحدودة.',
+          f4Title: 'بيانات اشتراكك واضحة',
+          f4Desc: 'يعرض الأيام المتبقية واستهلاكك من الباقة (أو اللانهائي ∞) مع شريط استهلاك للباقات المحدودة.',
           f5Title: 'تشفير محلي على جهازك',
           f5Desc: 'كل اشتراكاتك وروابطك محفوظة مشفّرة بـ AES-256-GCM بحماية Android Keystore أو Windows DPAPI.',
-          f6Title: 'واجهة هادية بـ 3 لغات',
-          f6Desc: 'متاح بالعربي والإنجليزي والروسي، مع مظهر داكن وفاتح وهوية ELARABY الهادية بدون زحمة.',
-          shotsKicker: 'جولة داخل التطبيق',
-          shotsTitle: 'كل شاشة معمولة بعناية على ويندوز وأندرويد',
-          shotsSub: 'لقطات حقيقية من النسخة v0.1.0 — اضغط على أي صورة للتكبير والتنقّل بينها.',
-          shotWinTitle: 'نسخة ويندوز — System Proxy و TUN في واجهة واحدة',
-          shotWinDesc: 'تخطيط بعمودين للشاشات الواسعة، قائمة سيرفرات مع أعلام الدول والـ Ping الحي، واستهلاك الباقة في لمحة.',
+          f6Title: 'واجهة بـ 3 لغات',
+          f6Desc: 'متاح بالعربي والإنجليزي والروسي، مع مظهر داكن وفاتح وهوية ELARABY الهادية.',
+          shotsKicker: 'صور من التطبيق',
+          shotsTitle: 'نفس الواجهة على ويندوز وأندرويد',
+          shotsSub: 'لقطات حقيقية من النسخة v0.1.0. اضغط على أي صورة للتكبير والتنقّل بينها.',
+          shotWinTitle: 'نسخة ويندوز: System Proxy وTUN في واجهة واحدة',
+          shotWinDesc: 'تخطيط بعمودين للشاشات الواسعة، قائمة سيرفرات مع الأعلام وسرعة الاستجابة، واستهلاك الباقة في نفس الشاشة.',
           shotM1Title: 'البداية النظيفة',
-          shotM1Desc: 'شاشة رئيسية هادية وواضحة من غير أي سيرفرات وهمية أو إعلانات.',
+          shotM1Desc: 'شاشة رئيسية واضحة بدون أي سيرفرات وهمية أو إعلانات.',
           shotM2Title: 'استيراد اشتراكك',
           shotM2Desc: 'الصق رابط اشتراكك أو بروفايلك الخاص وابدأ في ثوانٍ.',
           shotM3Title: 'اللغات والمظهر والتحكم',
-          shotM3Desc: 'عربي، إنجليزي، روسي، مظهر داكن/فاتح، ومعرّف جهاز اختياري.',
-          shotM4Title: 'التشفير والشفافية',
+          shotM3Desc: 'عربي، إنجليزي، روسي، مظهر داكن أو فاتح، ومعرّف جهاز اختياري.',
+          shotM4Title: 'التشفير والتراخيص',
           shotM4Desc: 'تشفير AES-256-GCM محلي، بدون لوج، وتراخيص مفتوحة المصدر واضحة.',
-          cap0: 'أندرويد — لحظة الاتصال مع لمعة نجوم ELARABY الثمانية',
-          cap1: 'ويندوز x64 — وضع System Proxy و TUN مع قائمة السيرفرات والـ Ping',
-          cap2: 'أندرويد — الشاشة الرئيسية قبل الاستيراد',
-          cap3: 'أندرويد — شاشة استيراد اشتراكك الخاص',
-          cap4: 'أندرويد — الإعدادات: اللغة، المظهر، ومعرّف الجهاز الاختياري',
-          cap5: 'أندرويد — التشفير المحلي AES-256-GCM والتراخيص المفتوحة',
+          cap0: 'أندرويد: لحظة الاتصال مع نجوم ELARABY الثمانية',
+          cap1: 'ويندوز x64: وضع System Proxy وTUN مع قائمة السيرفرات وسرعة الاستجابة',
+          cap2: 'أندرويد: الشاشة الرئيسية قبل الاستيراد',
+          cap3: 'أندرويد: شاشة استيراد اشتراكك الخاص',
+          cap4: 'أندرويد: الإعدادات، اللغة، المظهر، ومعرّف الجهاز الاختياري',
+          cap5: 'أندرويد: التشفير المحلي AES-256-GCM والتراخيص المفتوحة',
           startKicker: 'خطوات البدء',
-          startTitle: 'جاهز للاتصال في أقل من دقيقة',
-          startSub: 'مفيش تسجيل حساب ولا إيميل ولا خطوات معقّدة.',
+          startTitle: 'ابدأ في أقل من دقيقة',
+          startSub: 'بدون تسجيل حساب أو بريد إلكتروني.',
           st1Title: 'نزّل النسخة',
           st1Desc: 'حمّل ملف APK لأندرويد أو نسخة ويندوز من صفحة الإصدار الرسمي v0.1.0 على GitHub.',
           st2Title: 'استورد اشتراكك',
-          st2Desc: 'افتح تبويب «البروفايلات» والصق رابط اشتراكك أو رابط السيرفر الخاص بيك.',
+          st2Desc: 'افتح تبويب «البروفايلات» والصق رابط اشتراكك أو رابط السيرفر الخاص بك.',
           st3Title: 'اختار أسرع سيرفر',
-          st3Desc: 'اضغط «فحص الكل» عشان تشوف سرعة الاستجابة الحقيقية وتختار السيرفر المناسب.',
+          st3Desc: 'اضغط «فحص الكل» لقياس سرعة الاستجابة الحقيقية واختيار السيرفر المناسب.',
           st4Title: 'اضغط اتصال',
-          st4Desc: 'بضغطة واحدة يتصل فعليًا، ومعاك العداد الحقيقي وإشعار مستمر للتحكم السريع.',
+          st4Desc: 'بضغطة واحدة يتصل فعليًا مع العداد الحقيقي وإشعار للتحكم السريع.',
+          tipLabel: 'ملاحظة:',
+          tipBody: 'بعض مزودي الاشتراكات يحتاجون إرسال معرّف الجهاز. إذا ظهرت قائمة السيرفرات فارغة بعد الاستيراد، فعّل خيار «إرسال معرّف الجهاز مع الاشتراكات» من الإعدادات ثم أعد الاستيراد.',
           privKicker: 'الخصوصية والأمان',
           privTitle: 'كود مفتوح تقدر تتأكد منه بنفسك',
-          privSub: 'الخصوصية في ELARABY VPN مش كلام تسويق — الكود كله متاح على GitHub وبصمة التوقيع منشورة للتحقق.',
+          privSub: 'الكود بالكامل متاح على GitHub، وبصمة توقيع نسخة أندرويد منشورة للتحقق.',
           privCardTitle: 'التزامنا الواضح',
-          p1: 'مفيش أي لوج للترافيك أو الـ DNS أو المواقع اللي بتفتحها.',
-          p2: 'تحديث الاشتراكات بيتم عبر HTTPS فقط، ومفيش إرسال لمعرّف الجهاز إلا لو إنت فعّلته بنفسك.',
+          p1: 'لا يوجد تسجيل للترافيك أو استعلامات DNS أو المواقع التي تفتحها.',
+          p2: 'تحديث الاشتراكات يتم عبر HTTPS فقط، ولا يُرسل معرّف الجهاز إلا إذا فعّلته بنفسك.',
           p3: 'ملفات الاشتراك محفوظة مشفّرة محليًا بـ AES-256-GCM ومفاتيحها محمية بنظام التشغيل.',
-          p4: 'على ويندوز بيتم تمرير إعدادات Xray في الذاكرة مباشرة بدون ترك ملفات إعدادات مكشوفة على القرص.',
-          p5: 'الكود مفتوح المصدر بالكامل تحت رخصة GPL-3.0 بدون أي مكتبات تتبع أو إعلانات.',
+          p4: 'على ويندوز تُمرر إعدادات Xray في الذاكرة مباشرة دون ترك ملفات إعدادات مكشوفة على القرص.',
+          p5: 'الكود مفتوح المصدر بالكامل تحت رخصة GPL-3.0 بدون مكتبات تتبع أو إعلانات.',
           verifyLabel: 'بصمة توقيع نسخة أندرويد (SHA-256)',
-          verifyDesc: 'نسخة الأندرويد موقّعة بمفتاح ثابت خاص بالمشروع عشان التحديثات الجاية تنزل بأمان ومن غير ما تحذف التطبيق:',
+          verifyDesc: 'نسخة أندرويد موقّعة بمفتاح ثابت خاص بالمشروع حتى تنزل التحديثات القادمة بدون حذف التطبيق:',
           copySha: 'نسخ البصمة',
           copiedSha: 'تم النسخ ✓',
           privacyDoc: 'سياسة الخصوصية والأمان',
           privacyUrl: 'https://github.com/ye4017644-hash/elaraby-vpn/blob/master/docs/security-privacy.md',
           ctaTitle: 'جرّب ELARABY VPN v0.1.0 دلوقتي',
-          ctaSub: 'أندرويد وويندوز — مجاني، مفتوح المصدر، ومن غير أي تعقيد.',
+          ctaSub: 'لأندرويد وويندوز، مجاني ومفتوح المصدر.',
           ctaDownload: 'تنزيل ELARABY VPN v0.1.0',
           footerNote: 'مفتوح المصدر (GPL-3.0) • عميل فقط بدون سيرفرات أو لوج',
           footerReleases: 'التنزيلات',
@@ -1883,92 +1908,94 @@
         },
         en: {
           dir: 'ltr',
-          pageTitle: 'ELARABY VPN v0.1.0 — Clean, Open-Source Xray VPN Client',
+          pageTitle: 'ELARABY VPN v0.1.0: Open-Source Xray VPN Client',
           navAbout: 'Concept',
           navFeatures: 'Features',
           navShots: 'Screenshots',
           navStart: 'Get Started',
           navPrivacy: 'Privacy',
           navDownload: 'Download v0.1.0',
-          heroBadge: 'First Release v0.1.0 • Android & Windows • Open Source',
+          heroBadge: 'Release v0.1.0 • Android & Windows • Open Source',
           heroQuote: '“My first real app...”',
-          heroStory: 'A calm, honest VPN client that runs your own subscription on Xray-core — no ads, no tracking, and zero fake connection states.',
-          heroSub: 'Built with Flutter, Kotlin, and C++ for a fast, clean experience on Android and Windows while keeping your data encrypted locally.',
+          heroStory: 'A straightforward VPN client that runs your own subscription on Xray-core, with no ads, no tracking, and no fake connection states.',
+          heroSub: 'Built with Flutter, Kotlin, and C++ for Android and Windows, keeping your data encrypted locally on your device.',
           heroDownload: 'Download ELARABY VPN v0.1.0',
           heroGithub: 'View Source on GitHub',
           metaOpen: 'Free & Open Source (GPL-3.0)',
           metaClean: 'No ads or telemetry',
-          aboutKicker: 'Honest by Design',
-          aboutTitle: 'It runs your own VPN subscription — nothing else',
-          aboutSub: 'ELARABY VPN does not sell servers or collect user data. It is an open-source client where you import your own subscription or server link and connect with full transparency.',
+          aboutKicker: 'How It Works',
+          aboutTitle: 'It runs your own VPN subscription only',
+          aboutSub: 'ELARABY VPN does not sell servers or collect user data. It is an open-source client where you import your own subscription or server link and connect directly.',
           truth1Title: 'No bundled servers',
-          truth1Desc: 'You stay in full control of your subscription. Traffic goes directly from your device to the server you choose.',
-          truth2Title: 'Zero ads, zero tracking',
-          truth2Desc: 'No ad SDKs, no analytics, no telemetry, and no browsing or traffic logging.',
-          truth3Title: '100% real connection state',
-          truth3Desc: 'Live session duration, real server ping, and genuine Xray-core connection status — never simulated.',
+          truth1Desc: 'You control your own subscription. Traffic goes directly from your device to the server you choose.',
+          truth2Title: 'No ads or tracking',
+          truth2Desc: 'No ad SDKs, no analytics, no telemetry, and no browsing or traffic logs.',
+          truth3Title: 'Real connection state',
+          truth3Desc: 'Session duration, server latency, and connection status come directly from Xray-core.',
           featKicker: 'Core Features',
-          featTitle: 'Built to stay calm, fast, and uncluttered',
-          featSub: 'Every detail in v0.1.0 is designed to be practical and clear from the first launch.',
-          f1Title: 'Powered by Xray-core',
-          f1Desc: 'Supports VLESS, VMess, and Trojan links with Reality, TLS, WebSocket, and gRPC on Android and Windows.',
-          f2Title: 'Android + Windows (Proxy & TUN)',
-          f2Desc: 'Native Android VpnService, plus Windows System Proxy for quick browsing or full-device TUN mode.',
-          f3Title: 'Instant server switch & auto-reconnect',
-          f3Desc: 'Switch servers while connected with automatic reconnection, plus one-tap real latency testing.',
-          f4Title: 'Clear subscription insights',
-          f4Desc: 'Displays remaining days and data usage (or ∞ for unlimited plans) with a clean progress bar for capped plans.',
+          featTitle: 'Simple, fast, and practical',
+          featSub: 'What is included in v0.1.0 for Android and Windows.',
+          f1Title: 'Xray-core Engine',
+          f1Desc: 'Supports VLESS, VMess, Trojan, Shadowsocks, and Hysteria2 with Reality, TLS, WebSocket, and gRPC on Android and Windows.',
+          f2Title: 'Android & Windows (Proxy and TUN)',
+          f2Desc: 'Native Android VpnService, plus Windows System Proxy or full-device TUN mode via Wintun.',
+          f3Title: 'Quick server switch and auto-reconnect',
+          f3Desc: 'Switch servers while connected with automatic reconnection, plus one-tap TCP latency checks.',
+          f4Title: 'Clear subscription details',
+          f4Desc: 'Displays remaining days and data usage (or ∞ for unlimited plans) with a usage bar for limited plans.',
           f5Title: 'Encrypted local storage',
-          f5Desc: 'Profiles and links are stored locally with AES-256-GCM protected by Android Keystore or Windows DPAPI.',
-          f6Title: 'Trilingual calm interface',
-          f6Desc: 'Available in Arabic, English, and Russian with Dark/Light themes and the signature ELARABY identity.',
-          shotsKicker: 'Inside the App',
-          shotsTitle: 'Crafted with care on Windows and Android',
-          shotsSub: 'Real screenshots from v0.1.0 — click any screen to zoom and browse.',
-          shotWinTitle: 'Windows Desktop — System Proxy & TUN in one clean workspace',
-          shotWinDesc: 'Two-column desktop layout with country flags, live ping checks, and subscription usage at a glance.',
+          f5Desc: 'Profiles and links are stored locally with AES-256-GCM, protected by Android Keystore or Windows DPAPI.',
+          f6Title: '3 languages and themes',
+          f6Desc: 'Available in Arabic, English, and Russian with Dark and Light themes.',
+          shotsKicker: 'Screenshots',
+          shotsTitle: 'Consistent layout on Windows and Android',
+          shotsSub: 'Real screenshots from v0.1.0. Click any image to zoom and browse.',
+          shotWinTitle: 'Windows Desktop: System Proxy and TUN in one window',
+          shotWinDesc: 'Two-column desktop layout with country flags, live latency checks, and subscription usage.',
           shotM1Title: 'Clean Start',
-          shotM1Desc: 'Calm, honest home screen with no fake servers or clutter.',
-          shotM2Title: 'Import Your Own Link',
-          shotM2Desc: 'Paste your subscription or server link and get ready in seconds.',
-          shotM3Title: 'Languages & Controls',
+          shotM1Desc: 'Clear home screen with no bundled servers or ads.',
+          shotM2Title: 'Import Your Link',
+          shotM2Desc: 'Paste your subscription or server link and get started in seconds.',
+          shotM3Title: 'Languages and Controls',
           shotM3Desc: 'Arabic, English, Russian, Dark/Light theme, and optional device ID.',
-          shotM4Title: 'Encryption & Licenses',
-          shotM4Desc: 'Local AES-256-GCM encryption, zero logs, and clear open-source notices.',
-          cap0: 'Android — Connected state with the 8-pointed ELARABY star sparkle',
-          cap1: 'Windows x64 — System Proxy & TUN with server list and live ping',
-          cap2: 'Android — Clean home screen before import',
-          cap3: 'Android — Import your own subscription screen',
-          cap4: 'Android — Language, theme, and optional device ID settings',
-          cap5: 'Android — AES-256-GCM privacy & open-source licenses',
+          shotM4Title: 'Encryption and Licenses',
+          shotM4Desc: 'Local AES-256-GCM storage, zero logs, and open-source notices.',
+          cap0: 'Android: Connected state with ELARABY 8-pointed stars',
+          cap1: 'Windows x64: System Proxy and TUN with server list and latency',
+          cap2: 'Android: Home screen before import',
+          cap3: 'Android: Import your own subscription screen',
+          cap4: 'Android: Language, theme, and optional device ID settings',
+          cap5: 'Android: AES-256-GCM privacy and open-source licenses',
           startKicker: 'Quick Start',
-          startTitle: 'Connected in under a minute',
-          startSub: 'No sign-up, no email, and no unnecessary setup.',
+          startTitle: 'Ready in under a minute',
+          startSub: 'No account registration or email required.',
           st1Title: 'Download v0.1.0',
           st1Desc: 'Get the signed Android APK or Windows build from the official GitHub release.',
           st2Title: 'Import your link',
           st2Desc: 'Open the Profiles tab and paste your subscription or single server link.',
           st3Title: 'Pick the fastest server',
-          st3Desc: 'Tap Test All to check real latency and choose your preferred server.',
+          st3Desc: 'Tap Test All to check real TCP latency and choose your preferred server.',
           st4Title: 'Tap Connect',
-          st4Desc: 'Connect in one tap with a real live timer and ongoing notification controls.',
+          st4Desc: 'Connect in one tap with a real session timer and notification controls.',
+          tipLabel: 'Note:',
+          tipBody: 'Some subscription providers require a device ID. If your server list is empty after importing, enable sending the device ID in Settings and import again.',
           privKicker: 'Privacy & Security',
-          privTitle: 'Open-source code you can verify yourself',
-          privSub: 'Privacy is not a slogan here — the full source code is on GitHub and the APK signing fingerprint is public.',
-          privCardTitle: 'Our Clear Commitments',
+          privTitle: 'Open-source code you can verify',
+          privSub: 'The full source code is on GitHub and the Android APK signing fingerprint is public.',
+          privCardTitle: 'Key Commitments',
           p1: 'Zero logging of traffic, DNS queries, or visited websites.',
-          p2: 'Subscriptions refresh over HTTPS only; optional device ID is sent only if you explicitly enable it.',
+          p2: 'Subscriptions refresh over HTTPS only; optional device ID is sent only if you enable it.',
           p3: 'Stored locally with AES-256-GCM encryption backed by OS-level key protection.',
           p4: 'On Windows, Xray configs are passed in memory over stdin without leaving plaintext config files on disk.',
           p5: 'Fully open source under GPL-3.0 with no analytics or ad libraries.',
           verifyLabel: 'Android APK Signing Fingerprint (SHA-256)',
-          verifyDesc: 'Signed with a fixed project release key so future updates install smoothly without uninstalling:',
+          verifyDesc: 'Signed with a fixed project release key so future updates install without uninstalling:',
           copySha: 'Copy SHA-256',
           copiedSha: 'Copied ✓',
           privacyDoc: 'Security & Privacy Policy',
           privacyUrl: 'https://github.com/ye4017644-hash/elaraby-vpn/blob/master/docs/security-privacy.md',
-          ctaTitle: 'Try ELARABY VPN v0.1.0 today',
-          ctaSub: 'Android & Windows — free, open source, and clutter-free.',
+          ctaTitle: 'Try ELARABY VPN v0.1.0',
+          ctaSub: 'For Android and Windows. Free and open source.',
           ctaDownload: 'Download ELARABY VPN v0.1.0',
           footerNote: 'Open Source (GPL-3.0) • Client-only with no servers or logs',
           footerReleases: 'Releases',
@@ -1976,81 +2003,83 @@
         },
         ru: {
           dir: 'ltr',
-          pageTitle: 'ELARABY VPN v0.1.0 — Чистый VPN-клиент с открытым исходным кодом',
+          pageTitle: 'ELARABY VPN v0.1.0: VPN-клиент с открытым исходным кодом',
           navAbout: 'О проекте',
           navFeatures: 'Возможности',
           navShots: 'Скриншоты',
           navStart: 'Как начать',
           navPrivacy: 'Приватность',
           navDownload: 'Скачать v0.1.0',
-          heroBadge: 'Первый релиз v0.1.0 • Android и Windows • Open Source',
+          heroBadge: 'Релиз v0.1.0 • Android и Windows • Open Source',
           heroQuote: '«Моё первое настоящее приложение...»',
-          heroStory: 'Спокойный и честный VPN-клиент на базе Xray-core для вашей собственной подписки — без рекламы, без слежки и без фиктивных статусов.',
-          heroSub: 'Написан на Flutter, Kotlin и C++ для быстрой и аккуратной работы на Android и Windows с локальным шифрованием всех данных.',
+          heroStory: 'Спокойный и понятный VPN-клиент на базе Xray-core для вашей собственной подписки, без рекламы, без слежки и без фиктивных статусов.',
+          heroSub: 'Написан на Flutter, Kotlin и C++ для Android и Windows с локальным шифрованием всех данных.',
           heroDownload: 'Скачать ELARABY VPN v0.1.0',
           heroGithub: 'Исходный код на GitHub',
           metaOpen: 'Бесплатно и с открытым кодом (GPL-3.0)',
           metaClean: 'Без рекламы и телеметрии',
-          aboutKicker: 'Честный подход',
+          aboutKicker: 'Как это работает',
           aboutTitle: 'Приложение работает только с вашей подпиской',
-          aboutSub: 'ELARABY VPN не продаёт серверы и не собирает ваши данные. Это клиент с открытым исходным кодом: вы импортируете свою подписку или ссылку на сервер и подключаетесь прозрачно и безопасно.',
-          truth1Title: 'Никаких встроенных серверов',
+          aboutSub: 'ELARABY VPN не продаёт серверы и не собирает ваши данные. Это клиент с открытым исходным кодом: вы импортируете свою подписку или ссылку на сервер и подключаетесь напрямую.',
+          truth1Title: 'Нет встроенных серверов',
           truth1Desc: 'Вы полностью контролируете свою подписку. Трафик идёт напрямую с вашего устройства на выбранный вами сервер.',
           truth2Title: 'Без рекламы и трекеров',
-          truth2Desc: 'Никаких рекламных SDK, аналитики, телеметрии и журналов посещённых сайтов.',
-          truth3Title: '100% реальный статус подключения',
-          truth3Desc: 'Таймер сессии, пинг серверов и статус подключения берутся напрямую из Xray-core — без имитации.',
+          truth2Desc: 'Нет рекламных SDK, аналитики, телеметрии и журналов посещённых сайтов.',
+          truth3Title: 'Реальный статус подключения',
+          truth3Desc: 'Таймер сессии, задержка серверов и статус подключения берутся напрямую из Xray-core.',
           featKicker: 'Основные возможности',
-          featTitle: 'Сделано так, чтобы работать спокойно и без лишнего шума',
-          featSub: 'Каждая деталь версии v0.1.0 продумана для удобного и понятного использования с первой минуты.',
+          featTitle: 'Просто и удобно без лишнего',
+          featSub: 'Основные возможности версии v0.1.0 для Android и Windows.',
           f1Title: 'Ядро Xray-core',
-          f1Desc: 'Поддержка VLESS, VMess и Trojan с Reality, TLS, WebSocket и gRPC на Android и Windows.',
-          f2Title: 'Android + Windows (Proxy и TUN)',
-          f2Desc: 'Нативный Android VpnService, а на Windows — быстрый System Proxy или полноценный режим TUN для всей системы.',
-          f3Title: 'Мгновенное переключение и автопереподключение',
-          f3Desc: 'Выбирайте другой сервер прямо во время подключения, плюс проверка реального пинга всех серверов в один клик.',
-          f4Title: 'Прозрачная информация о подписке',
-          f4Desc: 'Показывает оставшиеся дни и расход трафика (или ∞ для безлимита) с аккуратной полосой для лимитных тарифов.',
+          f1Desc: 'Поддержка VLESS, VMess, Trojan, Shadowsocks и Hysteria2 с Reality, TLS, WebSocket и gRPC на Android и Windows.',
+          f2Title: 'Android и Windows (Proxy и TUN)',
+          f2Desc: 'Нативный Android VpnService, а на Windows выбор между System Proxy и полносистемным режимом TUN через Wintun.',
+          f3Title: 'Быстрое переключение и автопереподключение',
+          f3Desc: 'Выбирайте другой сервер прямо во время подключения, плюс проверка реальной задержки (TCP) в один клик.',
+          f4Title: 'Прозрачные данные подписки',
+          f4Desc: 'Показывает оставшиеся дни и расход трафика (или ∞ для безлимита) с полосой расхода для лимитных тарифов.',
           f5Title: 'Локальное шифрование',
           f5Desc: 'Все профили хранятся локально в зашифрованном виде AES-256-GCM под защитой Android Keystore или Windows DPAPI.',
-          f6Title: 'Спокойный интерфейс на 3 языках',
-          f6Desc: 'Поддержка арабского, английского и русского языков, тёмная и светлая темы, фирменный стиль ELARABY.',
-          shotsKicker: 'Внутри приложения',
-          shotsTitle: 'Единый аккуратный интерфейс на Windows и Android',
-          shotsSub: 'Реальные скриншоты версии v0.1.0 — нажмите на любой экран для увеличения и просмотра.',
-          shotWinTitle: 'Версия для Windows — System Proxy и TUN в одном окне',
+          f6Title: '3 языка и две темы',
+          f6Desc: 'Поддержка арабского, английского и русского языков, тёмная и светлая темы.',
+          shotsKicker: 'Скриншоты',
+          shotsTitle: 'Единый интерфейс на Windows и Android',
+          shotsSub: 'Реальные скриншоты версии v0.1.0. Нажмите на любой экран для увеличения и просмотра.',
+          shotWinTitle: 'Версия для Windows: System Proxy и TUN в одном окне',
           shotWinDesc: 'Двухколоночный интерфейс для широких экранов, флаги серверов, живой пинг и расход трафика.',
           shotM1Title: 'Чистый старт',
-          shotM1Desc: 'Спокойный главный экран без встроенных серверов и рекламы.',
-          shotM2Title: 'Импорт вашей подписки',
+          shotM1Desc: 'Главный экран без встроенных серверов и рекламы.',
+          shotM2Title: 'Импорт подписки',
           shotM2Desc: 'Вставьте ссылку на подписку или профиль и начните за секунды.',
           shotM3Title: 'Языки, тема и контроль',
-          shotM3Desc: 'Арабский, английский, русский, тёмная/светлая тема и опциональный ID устройства.',
+          shotM3Desc: 'Арабский, английский, русский, тёмная или светлая тема и опциональный ID устройства.',
           shotM4Title: 'Шифрование и лицензии',
           shotM4Desc: 'Локальное шифрование AES-256-GCM, без логов и открытые лицензии.',
-          cap0: 'Android — момент подключения с сиянием восьмиконечных звёзд ELARABY',
-          cap1: 'Windows x64 — System Proxy и TUN со списком серверов и пингом',
-          cap2: 'Android — чистый главный экран до импорта',
-          cap3: 'Android — экран импорта собственной подписки',
-          cap4: 'Android — настройки языка, темы и опционального ID устройства',
-          cap5: 'Android — конфиденциальность AES-256-GCM и открытые лицензии',
+          cap0: 'Android: подключение с восьмиконечными звёздами ELARABY',
+          cap1: 'Windows x64: System Proxy и TUN со списком серверов и задержкой',
+          cap2: 'Android: главный экран до импорта',
+          cap3: 'Android: экран импорта собственной подписки',
+          cap4: 'Android: настройки языка, темы и опционального ID устройства',
+          cap5: 'Android: конфиденциальность AES-256-GCM и открытые лицензии',
           startKicker: 'Как начать',
           startTitle: 'Подключение меньше чем за минуту',
-          startSub: 'Без регистрации, без почты и без лишних шагов.',
+          startSub: 'Без регистрации и без электронной почты.',
           st1Title: 'Скачайте v0.1.0',
           st1Desc: 'Загрузите подписанный Android APK или сборку для Windows со страницы релиза на GitHub.',
           st2Title: 'Импортируйте подписку',
           st2Desc: 'Откройте вкладку «Профили» и вставьте ссылку на вашу подписку или сервер.',
           st3Title: 'Выберите быстрый сервер',
-          st3Desc: 'Нажмите «Проверить все», чтобы увидеть реальный пинг и выбрать лучший вариант.',
+          st3Desc: 'Нажмите «Проверить все», чтобы увидеть реальную задержку и выбрать лучший сервер.',
           st4Title: 'Нажмите «Подключить»',
           st4Desc: 'Подключение в одно касание с реальным таймером и удобным уведомлением.',
+          tipLabel: 'Примечание:',
+          tipBody: 'Некоторым подпискам требуется передача ID устройства. Если после импорта список серверов оказался пустым, включите отправку ID устройства в настройках и повторите импорт.',
           privKicker: 'Приватность и безопасность',
-          privTitle: 'Открытый исходный код, который можно проверить лично',
-          privSub: 'Приватность здесь — не маркетинг: весь код открыт на GitHub, а отпечаток подписи APK опубликован для проверки.',
+          privTitle: 'Открытый исходный код, который можно проверить',
+          privSub: 'Весь код открыт на GitHub, а отпечаток подписи Android APK опубликован для проверки.',
           privCardTitle: 'Наши принципы',
           p1: 'Полное отсутствие логов трафика, DNS-запросов и посещённых сайтов.',
-          p2: 'Подписки обновляются только по HTTPS; отправка ID устройства отключена по умолчанию и включается только вами.',
+          p2: 'Подписки обновляются только по HTTPS; отправка ID устройства выключена по умолчанию и включается только вами.',
           p3: 'Данные хранятся локально с шифрованием AES-256-GCM и защитой ключей средствами ОС.',
           p4: 'На Windows конфигурация передаётся в Xray через память (stdin), без незашифрованных файлов на диске.',
           p5: 'Полностью открытый код под лицензией GPL-3.0 без рекламных и аналитических библиотек.',
@@ -2060,8 +2089,8 @@
           copiedSha: 'Скопировано ✓',
           privacyDoc: 'Политика конфиденциальности',
           privacyUrl: 'https://github.com/ye4017644-hash/elaraby-vpn/blob/master/docs/privacy-policy.ru.md',
-          ctaTitle: 'Попробуйте ELARABY VPN v0.1.0 уже сейчас',
-          ctaSub: 'Android и Windows — бесплатно, открытый код и ничего лишнего.',
+          ctaTitle: 'Попробуйте ELARABY VPN v0.1.0',
+          ctaSub: 'Для Android и Windows. Бесплатно и с открытым кодом.',
           ctaDownload: 'Скачать ELARABY VPN v0.1.0',
           footerNote: 'Open Source (GPL-3.0) • Только клиент, без серверов и логов',
           footerReleases: 'Релизы',

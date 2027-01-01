@@ -478,7 +478,7 @@ void main() {
         expect(
           find.descendant(
             of: find.byKey(HomeScreen.quickServerLatencyKey(p2.id)),
-            matching: find.text('—'),
+            matching: find.text('--'),
           ),
           findsOneWidget,
         );

@@ -406,9 +406,19 @@ class _HomeScreenState extends State<HomeScreen> {
 
         final disconnectBg = colorScheme.surfaceContainerHigh;
         final disconnectFg = colorScheme.error;
+        final connectBg = tokens.isDark
+            ? const Color(0xFF13223D)
+            : tokens.accent;
+        final connectFg = tokens.isDark
+            ? const Color(0xFFE2E8F0)
+            : colorScheme.onPrimary;
+        final connectIconColor = tokens.isDark
+            ? const Color(0xFF60A5FA)
+            : colorScheme.onPrimary;
         final viewportWidth = MediaQuery.sizeOf(context).width;
         final isWideLayout = viewportWidth >= 920;
         final showInlineAppBar = viewportWidth < 920;
+        final double connectButtonSize = isWideLayout ? 168 : 184;
 
         final Widget? windowsModeSwitcher =
             widget.controller.supportsWindowsConnectionMode
@@ -517,7 +527,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ],
-          const SizedBox(height: 28),
+          SizedBox(height: isWideLayout ? 18 : 24),
           Center(
             child: NewYearSparkleRing(
               active: isConnected,
@@ -540,15 +550,15 @@ class _HomeScreenState extends State<HomeScreen> {
                       shape: BoxShape.circle,
                       border: Border.all(
                         color: glowColor.withAlpha(
-                          isConnected ? 185 : (canTapPrimary ? 95 : 40),
+                          isConnected ? 185 : (canTapPrimary ? 150 : 40),
                         ),
-                        width: isConnected ? 2.0 : 1.5,
+                        width: isConnected ? 2.0 : 1.8,
                       ),
                       boxShadow: buttonShadows,
                     ),
                     child: SizedBox(
-                      width: 196,
-                      height: 196,
+                      width: connectButtonSize,
+                      height: connectButtonSize,
                       child: FilledButton(
                         key: HomeScreen.connectButtonKey,
                         onPressed: canTapPrimary ? _handlePrimaryAction : null,
@@ -556,11 +566,11 @@ class _HomeScreenState extends State<HomeScreen> {
                           shape: const CircleBorder(),
                           backgroundColor: isConnected
                               ? disconnectBg
-                              : colorScheme.primary,
+                              : connectBg,
                           foregroundColor: isConnected
                               ? disconnectFg
-                              : colorScheme.onPrimary,
-                          padding: const EdgeInsets.all(20),
+                              : connectFg,
+                          padding: const EdgeInsets.all(18),
                         ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -573,8 +583,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                       key: const ValueKey<String>(
                                         'home_primary_spinner',
                                       ),
-                                      width: 36,
-                                      height: 36,
+                                      width: 34,
+                                      height: 34,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 3,
                                         color: colorScheme.onSurfaceVariant,
@@ -583,15 +593,15 @@ class _HomeScreenState extends State<HomeScreen> {
                                   : Icon(
                                       Icons.power_settings_new_rounded,
                                       key: ValueKey<bool>(isConnected),
-                                      size: 44,
+                                      size: isWideLayout ? 38 : 42,
                                       color: canTapPrimary
                                           ? (isConnected
                                                 ? disconnectFg
-                                                : colorScheme.onPrimary)
+                                                : connectIconColor)
                                           : colorScheme.onSurfaceVariant,
                                     ),
                             ),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 10),
                             AnimatedSwitcher(
                               duration: const Duration(milliseconds: 260),
                               transitionBuilder: _smoothSwitcherTransition,
@@ -604,7 +614,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   color: canTapPrimary
                                       ? (isConnected
                                             ? disconnectFg
-                                            : colorScheme.onPrimary)
+                                            : connectFg)
                                       : colorScheme.onSurfaceVariant,
                                 ),
                               ),
@@ -618,18 +628,32 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 32),
+          SizedBox(height: isWideLayout ? 22 : 28),
           if (activeProfile != null)
-            _ActiveProfileCard(
-              profile: activeProfile,
-              subscription: widget.controller.activeSubscription,
-              isConnected: isConnected,
-              onTap: widget.onOpenProfiles,
+            Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: isWideLayout ? 390 : double.infinity,
+                ),
+                child: _ActiveProfileCard(
+                  profile: activeProfile,
+                  subscription: widget.controller.activeSubscription,
+                  isConnected: isConnected,
+                  onTap: widget.onOpenProfiles,
+                ),
+              ),
             )
           else
-            _NoActiveProfileCard(
-              onImport: _openImportSheet,
-              onOpenProfiles: widget.onOpenProfiles,
+            Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: isWideLayout ? 390 : double.infinity,
+                ),
+                child: _NoActiveProfileCard(
+                  onImport: _openImportSheet,
+                  onOpenProfiles: widget.onOpenProfiles,
+                ),
+              ),
             ),
         ];
 
@@ -671,7 +695,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           Expanded(
                             child: SingleChildScrollView(
                               padding: const EdgeInsets.only(
-                                top: 12,
+                                top: 6,
                                 bottom: 16,
                               ),
                               child: Column(
@@ -782,7 +806,7 @@ class _ActiveProfileCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           child: Row(
             children: <Widget>[
               Expanded(
@@ -798,7 +822,7 @@ class _ActiveProfileCard extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 5),
                     ProfileNameText(
                       profile.name,
                       style: theme.textTheme.titleMedium?.copyWith(
@@ -807,7 +831,7 @@ class _ActiveProfileCard extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     Wrap(
                       spacing: 8,
                       runSpacing: 6,
@@ -1133,7 +1157,7 @@ class _ScrollableQuickServersListState
         thickness: 4,
         child: ListView.separated(
           controller: _scrollController,
-          padding: const EdgeInsets.only(bottom: 16),
+          padding: const EdgeInsetsDirectional.only(end: 6, bottom: 16),
           itemCount: widget.profiles.length,
           separatorBuilder: (BuildContext context, int index) =>
               const Divider(height: 1),
